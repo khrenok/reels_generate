@@ -1,0 +1,76 @@
+{
+  "title": "Свет с другой стороны",
+  "logline": "Молодая реставраторша находит в старинном зеркале портал в зеркальный Петербург, где время идёт вспять, и пытается предотвратить собственную гибель, которую уже видела по ту сторону.",
+  "genre": "мистическая драма / триллер",
+  "tone": "атмосферный, тревожный, медленно нарастающее напряжение, визуально поэтичный",
+  "setting": "Современный Санкт-Петербург и его зеркальная версия, где всё немного смещено",
+  "language": "ru",
+  "episode_format": "вертикальное видео 90-120 секунд (лимит — 2 минуты), 5-8 сцен по 10-20 секунд, суммарно 180-230 слов реплик на эпизод, финал — клиффхэнгер",
+  "visual_style": {
+    "style_prompt_en": "photorealistic, cinematic film still, live action movie, shot on 35mm film, moody atmospheric lighting, teal and orange color grading, film grain, shallow depth of field, Saint Petersburg Russia",
+    "negative_prompt_en": "cartoon, anime, animation, 3d render, illustration, drawing, painting, sketch, blurry, low quality, distorted, deformed, ugly, watermark, text, logo, worst quality, low resolution, static, motionless, morphing face, extra limbs, bad anatomy, flickering, oversaturated, cgi, video game"
+  },
+  "characters": [
+    {
+      "name": "Вера",
+      "role": "протагонист",
+      "description": "28 лет, реставратор старины, рационалистка, не верит в мистику, но вынуждена пересмотреть взгляды",
+      "appearance_en": "a 28 year old woman, shoulder-length dark brown hair with a short bob haircut, green eyes, wearing a beige linen shirt and dark work apron",
+      "trigger_en": "vrwmn",
+      "lora_file": "alisa.safetensors",
+      "voice": {
+        "speaker": "kseniya",
+        "reference_wav": "voices/alisa.wav",
+        "exaggeration": 0.5,
+        "cfg": 0.5,
+        "stress_map": {"договор": "догово+р"}
+      },
+      "speech_style": "сдержанная, ироничная, короткие фразы",
+      "arc": "от скептика к человеку, принявшему двойственность мира"
+    },
+    {
+      "name": "Вера-2",
+      "role": "отражение / антагонист-союзник",
+      "description": "зеркальная копия Веры, знает будущее, говорит загадками, мотивы неясны",
+      "appearance_en": "mirror version of a 28 year old woman, same face, shoulder-length dark brown bob haircut, but pale skin, slightly wet hair, silver-grey eyes, white vintage dress, eerie stillness",
+      "speech_style": "медленная речь, обороты в зеркальном порядке, недоговорённости",
+      "arc": "неизвестна — раскрывается постепенно",
+      "trigger_en": "vrwmn",
+      "lora_file": "alisa.safetensors",
+      "voice": {
+        "speaker": "baya",
+        "reference_wav": "voices/vera-2.wav",
+        "exaggeration": 0.65,
+        "cfg": 0.4
+      }
+    },
+    {
+      "name": "Марк",
+      "role": "антиквар",
+      "description": "50+, продал Вере зеркало, знает о нём больше, чем говорит",
+      "appearance_en": "a man in his 50s, grey beard, round glasses, tweed jacket, pocket watch chain",
+      "voice": {
+        "speaker": "eugene",
+        "reference_wav": "voices/boss.wav",
+        "exaggeration": 0.35,
+        "cfg": 0.6
+      },
+      "speech_style": "вкрадчивый, обтекаемые формулировки",
+      "arc": "от таинственного продавца к ключевой фигуре заговора",
+      "trigger_en": "mrkant",
+      "lora_file": "vasyia.safetensors"
+    }
+  ],
+  "world_rules": [
+    "Зеркальный мир доступен только через старинные зеркала ночью",
+    "Время в зеркальном мире идёт назад: там видно будущее нашего мира как 'прошлое'",
+    "Отражения могут перейти в наш мир только поменявшись местами с оригиналом",
+    "Каждый переход оставляет 'трещину' — след, который видят обе стороны"
+  ],
+  "current_state": {
+    "last_episode": 0,
+    "open_plotlines": [],
+    "character_states": {},
+    "summaries": []
+  }
+}
