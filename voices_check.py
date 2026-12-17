@@ -150,15 +150,16 @@ def main():
               "Разберите причины в логе выше (обычно: не установлен пакет / нет файла / OOM).")
         return 1
 
-    # A/B проба ударений: встроенный авто-stresser chatterbox требует пакет
-    # russian_text_stresser (github-only, спаcи-пин — на новых Python не ставится),
-    # поэтому модель часто путает ударения. Знак U+0301 в тексте управляет ими напрямую;
-    # в сценариях и словаре используется синтаксис «звон+ит» / «зво'нит».
+    # A/B/C проба ударений: встроенный авто-stresser chatterbox требует пакет
+    # russian_text_stresser (github-only, spacy-пин — на новых Python не ставится),
+    # поэтому в пайплайне ударения расставляет офлайн-словарь ru_stress.sqlite
+    # (2.9 млн слов) + STRESS_MAP + inline-маркеры «звон+ит» / «зво'нит».
     try:
         print("\n=== Проба ударений ===")
         probe_plain = "Он позвонит вам вечером и подтвердит договор."
+        probe_auto = ga.apply_stress(probe_plain)     # офлайн-словарь + STRESS_MAP
         probe_marks = ga.apply_stress("Он позвони+т вам ве+чером и подтверди+т догово+р.")
-        for tag, txt in (("plain", probe_plain), ("marks", probe_marks)):
+        for tag, txt in (("plain", probe_plain), ("auto", probe_auto), ("marks", probe_marks)):
             wav = model.generate(text=txt, language_id="ru",
                                  exaggeration=DEFAULTS["exaggeration"],
                                  cfg_weight=DEFAULTS["cfg"], temperature=DEFAULTS["temperature"])
@@ -168,8 +169,9 @@ def main():
             sf.write(str(out_dir / f"_stress_{tag}.wav"),
                      wav.squeeze(0).cpu().numpy(), ga.SAMPLE_RATE)
             print(f"  _stress_{tag}.wav — «{txt}»")
-        print("  Слушайте пару: если в marks ударения точнее — в сценариях ставьте «звон+ит»")
-        print("  или пополняйте STRESS_MAP в generate_audio.py (VOICES_GUIDE.md, «Ударения»).")
+        print("  Слушайте: auto — это те же авто-ударения, что пайплайн ставит сам")
+        print("  (офлайн-словарь + STRESS_MAP); marks — ручные inline-маркеры,")
+        print("  они перекрывают словарь, если слово всё ещё звучит неверно.")
     except Exception as e:
         print(f"  проба ударений не удалась ({e}) — не критично")
 
@@ -178,7 +180,8 @@ def main():
     print("  2. <имя>_strict.wav  — если тембр совпал с референсом, берите эти ручки")
     print("  3. <имя>_default.wav — как звучит пайплайн по умолчанию")
     print("  4. _default_voice.wav — если какие-то из ваших файлов звучат ТАК, референс не работал")
-    print("  5. _stress_plain.wav vs _stress_marks.wav — проверка ударений")
+    print("  5. _stress_plain vs _stress_auto vs _stress_marks — ударения:")
+    print("     без помет / офлайн-словарь (как в пайплайне) / ручные inline-маркеры")
     return 0
 
 
