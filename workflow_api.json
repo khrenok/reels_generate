@@ -8,7 +8,7 @@
       "scheduler": "simple",
       "denoise": 1,
       "model": [
-        "60",
+        "48",
         0
       ],
       "positive": [
@@ -93,7 +93,11 @@
   },
   "48": {
     "inputs": {
-      "shift": 8
+      "shift": 8,
+      "model": [
+        "60",
+        0
+      ]
     },
     "class_type": "ModelSamplingSD3",
     "_meta": {
