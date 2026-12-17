@@ -1,28 +1,26 @@
-﻿#
- start.ps1 — оркестратор фермы: полный цикл для ВСЕХ эпизодов.
- Запуск:  powershell -ExecutionPolicy Bypass -File start.ps1
-      или с генерацией новых серий:  .\start.ps1 -NewEpisodes 2
-      перерендерить всё с нуля:      .\start.ps1 -Force
-      разрешить серии длиннее 3 мин: .\start.ps1 -AllowLongEpisodes
-      чище движение видео (30-40):   .\start.ps1 -Steps 30
-      выбрать движок озвучки:       .\start.ps1 -TTSEngine chatterbox  (auto|silero|chatterbox, см. VOICES_GUIDE.md)
-      мягкие субтитры вместо вжатых: .\start.ps1 -SoftSubs  (по умолчанию вжигаем: TikTok/Reels дорожку mov_text не показывают)
-
- Логика:
- 1. (опционально) генерирует -NewEpisodes новых сценариев
- 2. Выгружает модель Ollama из VRAM (иначе первый Flux-рендер может поймать OOM на 16 ГБ)
- 3. Находит все episodes\ep*.json
- 4. Для каждого, у которого ещё нет финального voiced-ролика:
-    озвучка-замер -> КОНТРОЛЬ ДЛИТЕЛЬНОСТИ СЕРИИ (цель 2-3 мин, потолок 190 c) -> видео -> звук+субтитры
- Уже готовые эпизоды пропускаются — скрипт можно перезапускать сколько угодно.
-
- Требования к папкам:
-   $AI    — generate_episode.py, story_bible_template.json, season_plan.json
-   $VIDEO — generate_video.py, generate_audio.py, timing_core.py, workflow_api.json,
-            image_workflow_api.json, ru_stress_offline.py, ru_stress.sqlite
-            (словарь ударений 2.9 млн слов — авто-ударения Chatterbox без spacy;
-             без него пайплайн работает на STRESS_MAP, скрипт предупредит)
-#>
+﻿# start.ps1 — оркестратор фермы: полный цикл для ВСЕХ эпизодов.
+# Запуск:  powershell -ExecutionPolicy Bypass -File start.ps1
+# или с генерацией новых серий:  .\start.ps1 -NewEpisodes 2
+# перерендерить всё с нуля:      .\start.ps1 -Force
+# разрешить серии длиннее 3 мин: .\start.ps1 -AllowLongEpisodes
+# чище движение видео (30-40):   .\start.ps1 -Steps 30
+# выбрать движок озвучки:       .\start.ps1 -TTSEngine chatterbox  (auto|silero|chatterbox, см. VOICES_GUIDE.md)
+# мягкие субтитры вместо вжатых: .\start.ps1 -SoftSubs  (по умолчанию вжигаем: TikTok/Reels дорожку mov_text не показывают)
+#
+# Логика:
+# 1. (опционально) генерирует -NewEpisodes новых сценариев
+# 2. Выгружает модель Ollama из VRAM (иначе первый Flux-рендер может поймать OOM на 16 ГБ)
+# 3. Находит все episodes\ep*.json
+# 4. Для каждого, у которого ещё нет финального voiced-ролика:
+# озвучка-замер -> КОНТРОЛЬ ДЛИТЕЛЬНОСТИ СЕРИИ (цель 2-3 мин, потолок 190 c) -> видео -> звук+субтитры
+# Уже готовые эпизоды пропускаются — скрипт можно перезапускать сколько угодно.
+#
+# Требования к папкам:
+# $AI    — generate_episode.py, story_bible_template.json, season_plan.json
+# $VIDEO — generate_video.py, generate_audio.py, timing_core.py, workflow_api.json,
+# image_workflow_api.json, ru_stress_offline.py, ru_stress.sqlite
+# (словарь ударений 2.9 млн слов — авто-ударения Chatterbox без spacy;
+# без него пайплайн работает на STRESS_MAP, скрипт предупредит)
 
 param(
     [int]$NewEpisodes = 0,        # сколько новых сценариев сгенерировать перед рендером
