@@ -17,10 +17,10 @@
       "description": "28 лет, реставратор старины, рационалистка, не верит в мистику, но вынуждена пересмотреть взгляды",
       "appearance_en": "a 28 year old woman, shoulder-length dark brown hair with a short bob haircut, green eyes, wearing a beige linen shirt and dark work apron",
       "trigger_en": "vrwmn",
-      "lora_file": "alisa.safetensors",
+      "lora_file": "vera.safetensors",
       "voice": {
         "speaker": "kseniya",
-        "reference_wav": "voices/alisa.wav",
+        "reference_wav": "voices/vera.wav",
         "exaggeration": 0.5,
         "cfg": 0.5,
         "stress_map": {"договор": "догово+р"}
@@ -36,10 +36,10 @@
       "speech_style": "медленная речь, обороты в зеркальном порядке, недоговорённости",
       "arc": "неизвестна — раскрывается постепенно",
       "trigger_en": "vrwmn",
-      "lora_file": "alisa.safetensors",
+      "lora_file": "vera.safetensors",
       "voice": {
         "speaker": "baya",
-        "reference_wav": "voices/vera-2.wav",
+        "reference_wav": "voices/vera2.wav",
         "exaggeration": 0.65,
         "cfg": 0.4
       }
@@ -51,14 +51,14 @@
       "appearance_en": "a man in his 50s, grey beard, round glasses, tweed jacket, pocket watch chain",
       "voice": {
         "speaker": "eugene",
-        "reference_wav": "voices/boss.wav",
+        "reference_wav": "voices/mark.wav",
         "exaggeration": 0.35,
         "cfg": 0.6
       },
       "speech_style": "вкрадчивый, обтекаемые формулировки",
       "arc": "от таинственного продавца к ключевой фигуре заговора",
       "trigger_en": "mrkant",
-      "lora_file": "vasyia.safetensors"
+      "lora_file": "mark.safetensors"
     }
   ],
   "world_rules": [

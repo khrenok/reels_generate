@@ -1,4 +1,4 @@
-<#
+﻿#
  start.ps1 — оркестратор фермы: полный цикл для ВСЕХ эпизодов.
  Запуск:  powershell -ExecutionPolicy Bypass -File start.ps1
       или с генерацией новых серий:  .\start.ps1 -NewEpisodes 2
@@ -19,7 +19,9 @@
  Требования к папкам:
    $AI    — generate_episode.py, story_bible_template.json, season_plan.json
    $VIDEO — generate_video.py, generate_audio.py, timing_core.py, workflow_api.json,
-            image_workflow_api.json
+            image_workflow_api.json, ru_stress_offline.py, ru_stress.sqlite
+            (словарь ударений 2.9 млн слов — авто-ударения Chatterbox без spacy;
+             без него пайплайн работает на STRESS_MAP, скрипт предупредит)
 #>
 
 param(
@@ -43,6 +45,14 @@ $stepsArgs = @()
 if ($Steps -gt 0) { $stepsArgs = @("--steps", "$Steps") }
 $burnArgs = @("--burn")
 if ($SoftSubs) { $burnArgs = @() }   # рилсы смотрят без звука и без мягких субтитров — по умолчанию вжигаем
+
+# --- Preflight: словарь ударений для Chatterbox (авто-ударения без spacy) ---
+# ru_stress.sqlite + ru_stress_offline.py лежат рядом с generate_audio.py.
+# Без словаря озвучка продолжит работать на STRESS_MAP, но авто-ударения
+# для редких слов пропадут — предупреждаем один раз, не блокируем.
+if (-not (Test-Path "$VIDEO\ru_stress.sqlite") -or -not (Test-Path "$VIDEO\ru_stress_offline.py")) {
+    Write-Warning "Не найден ru_stress.sqlite/ru_stress_offline.py в $VIDEO — авто-ударения Chatterbox отключены (работает только STRESS_MAP). Словарь не входит в git (104 МБ > лимита 100 МБ) — скопируйте его из series_pipeline_fixed.zip рядом с generate_audio.py."
+}
 
 function Step($msg) { Write-Host "`n=== $msg ===" -ForegroundColor Cyan }
 
