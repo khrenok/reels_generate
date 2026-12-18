@@ -1,0 +1,243 @@
+#!/usr/bin/env python3
+"""Конфигурация пайплайна (settings.json) и контекст запуска модуля.
+
+settings.json — живой файл рядом со скриптами: веб-пульт пишет в него,
+клики «включить/выключить модуль» и правки настроек переживают перезапуск.
+Существующие движки (generate_*.py) не трогаем — они остаются источником
+правды по умолчанию, а settings.json задаёт ВКЛ/ВЫКЛ модулей и аргументы.
+"""
+
+from __future__ import annotations
+
+import copy
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+ROOT = Path(__file__).resolve().parent.parent
+
+DEFAULT_SETTINGS: dict[str, Any] = {
+    "pipeline": {
+        # жёсткий потолок серии, сек (синхронен timing_core.EPISODE_MAX_SECONDS / start.ps1)
+        "max_episode_seconds": 190,
+        # вжигать субтитры в картинку (рилсы без звуковой дорожки не показывают mov_text)
+        "burn_subtitles": True,
+        # движок озвучки: auto | silero | chatterbox (см. VOICES_GUIDE.md)
+        "engine": "auto",
+        # не пропускать серии длиннее лимита (аналог -AllowLongEpisodes в start.ps1)
+        "allow_long": False,
+        # демо-режим: модули имитируют работу и рисуют артефакты-заглушки
+        # (посмотреть пульт без Ollama/ComfyUI/TTS — и для smoke-теста)
+        "mock": False,
+    },
+    "paths": {
+        "comfy_url": "http://127.0.0.1:8188",
+        "ollama_url": "http://127.0.0.1:11434",
+        "model": "t-tech/T-pro-it-2.1:q4_K_M",
+        "workflow": "workflow_api.json",
+        "image_workflow": "image_workflow_api.json",
+    },
+    "modules": {
+        "script":   {"enabled": True,  "args": {"episodes": 1}},
+        "dialogue": {"enabled": False, "args": {"mode": "polish"}},
+        "audio":    {"enabled": True,  "args": {}},
+        "image":    {"enabled": True,  "args": {
+            "frame_width": 704, "frame_height": 1280,
+            "lora_strength": 0.9, "multi_lora": "inpaint", "inpaint_denoise": 1.0,
+        }},
+        "video":    {"enabled": True,  "args": {
+            "width": 704, "height": 1280, "steps": 0, "shots": True, "max_wait": 1800,
+        }},
+    },
+}
+
+
+def _deep_merge(base: dict, override: dict) -> dict:
+    out = copy.deepcopy(base)
+    for k, v in (override or {}).items():
+        if isinstance(v, dict) and isinstance(out.get(k), dict):
+            out[k] = _deep_merge(out[k], v)
+        else:
+            out[k] = v
+    return out
+
+
+class PipelineConfig:
+    """Читает/пишет settings.json; отсутствующие ключи добирает из дефолтов."""
+
+    def __init__(self, path: Path | None = None):
+        self.path = Path(path) if path else ROOT / "settings.json"
+        loaded: dict = {}
+        if self.path.exists():
+            try:
+                loaded = json.loads(self.path.read_text(encoding="utf-8"))
+            except Exception as e:
+                print(f"(settings.json не читается ({e}) — использую дефолты)")
+        self.data = _deep_merge(DEFAULT_SETTINGS, loaded)
+
+    # --- общий доступ ---
+
+    def root(self) -> Path:
+        """Корень проекта = папка settings.json (движки лежат рядом)."""
+        return self.path.parent
+
+    @property
+    def pipeline(self) -> dict:
+        return self.data["pipeline"]
+
+    @property
+    def paths(self) -> dict:
+        return self.data["paths"]
+
+    @property
+    def mock(self) -> bool:
+        return bool(self.pipeline.get("mock", False))
+
+    def save(self):
+        self.path.write_text(
+            json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+    # --- модули ---
+
+    def module_block(self, module_id: str) -> dict:
+        return self.data["modules"].get(module_id, {"enabled": True, "args": {}})
+
+    def module_enabled(self, module_id: str) -> bool:
+        return bool(self.module_block(module_id).get("enabled", True))
+
+    def module_args(self, module_id: str) -> dict:
+        return dict(self.module_block(module_id).get("args", {}))
+
+    def set_module(self, module_id: str, enabled: bool | None = None,
+                   args: dict | None = None):
+        blocks = self.data.setdefault("modules", {})
+        block = blocks.setdefault(module_id, {"enabled": True, "args": {}})
+        if enabled is not None:
+            block["enabled"] = bool(enabled)
+        if args is not None:
+            merged = dict(block.get("args", {}))
+            merged.update(args)
+            block["args"] = merged
+        self.save()
+
+    def replace_settings(self, new_data: dict) -> list[str]:
+        """Полная замена настроек (из JSON-редактора пульта). Валидирует форму."""
+        if not isinstance(new_data, dict):
+            raise ValueError("настройки должны быть JSON-объектом")
+        for key in ("pipeline", "paths", "modules"):
+            if key not in new_data or not isinstance(new_data[key], dict):
+                raise ValueError(f"в настройках нет раздела '{key}' или он не объект")
+        known = set(DEFAULT_SETTINGS["modules"])
+        unknown = set(new_data["modules"]) - known
+        if unknown:
+            raise ValueError(f"неизвестные модули в настройках: {', '.join(sorted(unknown))}")
+        # прогоняем через merge — пользователь не обязан держать все ключи
+        self.data = _deep_merge(DEFAULT_SETTINGS, new_data)
+        self.save()
+        return unknown
+
+
+@dataclass
+class ModuleContext:
+    """Всё, что нужно модулю для одного прогона эпизода.
+
+    Пути вычисляются один раз раннером, модули их не изобретают —
+    та же дисциплина, что в start.ps1 ($AI/$VIDEO/output/epNNN).
+    """
+
+    root: Path
+    episode_number: int
+    bible_path: Path
+    episode_path: Path
+    out_dir: Path
+    timing_path: Path
+    workflow_path: Path
+    image_workflow_path: Path
+    artifacts: dict = field(default_factory=dict)
+
+    @classmethod
+    def for_episode(cls, root: Path, number: int) -> "ModuleContext":
+        root = Path(root)
+        return cls(
+            root=root,
+            episode_number=int(number),
+            bible_path=root / "story_bible.json",
+            episode_path=root / "episodes" / f"ep{number:03d}.json",
+            out_dir=root / "output" / f"ep{number:03d}",
+            timing_path=root / "output" / f"ep{number:03d}" / "timing.json",
+            workflow_path=root / "workflow_api.json",
+            image_workflow_path=root / "image_workflow_api.json",
+        )
+
+    # --- помощники над данными эпизода ---
+
+    def episode_data(self) -> dict:
+        return json.loads(self.episode_path.read_text(encoding="utf-8"))
+
+    def save_episode_data(self, ep: dict):
+        self.episode_path.parent.mkdir(parents=True, exist_ok=True)
+        self.episode_path.write_text(
+            json.dumps(ep, ensure_ascii=False, indent=2), encoding="utf-8"
+        )
+
+    def timing_data(self) -> dict | None:
+        if not self.timing_path.exists():
+            return None
+        try:
+            return json.loads(self.timing_path.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+
+    def final_video(self) -> Path:
+        return self.out_dir / f"episode_{self.episode_number:03d}_final.mp4"
+
+    def voiced_video(self) -> Path:
+        return self.out_dir / f"episode_{self.episode_number:03d}_voiced.mp4"
+
+
+def next_episode_number(bible_path: Path) -> int:
+    """Номер следующего эпизода по рабочей памяти сериала (current_state)."""
+    try:
+        bible = json.loads(Path(bible_path).read_text(encoding="utf-8"))
+        return int(bible.get("current_state", {}).get("last_episode", 0)) + 1
+    except Exception:
+        # bible нет/битая — считаем по существующим файлам episodes/epNNN.json
+        eps_dir = Path(bible_path).parent / "episodes"
+        nums = sorted(
+            int(p.stem[2:]) for p in eps_dir.glob("ep*.json") if p.stem[2:].isdigit()
+        )
+        return (nums[-1] + 1) if nums else 1
+
+
+def list_episodes(root: Path) -> list[dict]:
+    """Эпизоды в episodes/ + что уже готово по артефактам output/epNNN."""
+    root = Path(root)
+    eps_dir = root / "episodes"
+    out: list[dict] = []
+    if eps_dir.exists():
+        for p in sorted(eps_dir.glob("ep*.json")):
+            num_s = p.stem[2:]
+            if not num_s.isdigit():
+                continue
+            n = int(num_s)
+            ctx = ModuleContext.for_episode(root, n)
+            timing = ctx.timing_data()
+            out.append({
+                "number": n,
+                "title": _safe_title(p),
+                "has_timing": timing is not None,
+                "total_seconds": (timing or {}).get("total_seconds"),
+                "has_final": ctx.final_video().exists(),
+                "has_voiced": ctx.voiced_video().exists(),
+                "modified": p.stat().st_mtime,
+            })
+    return out
+
+
+def _safe_title(p: Path) -> str:
+    try:
+        return json.loads(p.read_text(encoding="utf-8")).get("title", "")
+    except Exception:
+        return ""
