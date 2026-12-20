@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Контур 2: автогенерация видео-эпизода из JSON-сценария через ComfyUI API.
+"""
+Контур 2: автогенерация видео-эпизода из JSON-сценария через ComfyUI API.
 Под RTX 5080 (16 ГБ): стартовые кадры Flux + анимация Wan 2.2 TI2V-5B (720P @ 24 fps),
 склейка ffmpeg. Формат серии: 2-3 минуты.
 
@@ -780,7 +781,7 @@ def set_steps(wf: dict, steps: int):
             n["inputs"]["steps"] = steps
             done += 1
     if done:
-        print(f"  steps -> {steps} ({done} сэмплер(ов) видео")
+        print(f"  steps -> {steps} ({done} сэмплер(ов) видео)")
 
 
 def set_fps(wf: dict, fps: int):
@@ -1420,7 +1421,7 @@ def concat(clips: list[Path], out_path: Path):
     """Склейка клипов ffmpeg'ом (concat demuxer + перекодирование: у чанков может
     отличаться метаданные потока, а надёжность стыков важнее пары секунд CPU)."""
     lst = out_path.parent / "_concat.txt"
-    lst.write_text("".join(f"file '{c.resolve().as_posix()}\n" for c in clips), encoding="utf-8")
+    lst.write_text("".join(f"file '{c.resolve().as_posix()}'\n" for c in clips), encoding="utf-8")
     subprocess.run([
         "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(out_path)
