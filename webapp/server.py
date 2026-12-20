@@ -34,6 +34,7 @@ from pydantic import BaseModel
 
 from pipeline import EventBus, PipelineConfig, PipelineRunner
 from pipeline.config import list_episodes, next_episode_number
+from webapp.editor import build_editor_router
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -41,6 +42,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 bus = EventBus()
 cfg = PipelineConfig()
 runner = PipelineRunner(bus, cfg)
+editor_router = build_editor_router(bus, cfg, runner)
 
 # мост поток-раннера -> asyncio-цикл (WS-клиенты)
 _LOOP: list = [None]                  # текущий event loop (lifespan)
@@ -70,6 +72,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="reels_generate — пульт пайплайна", lifespan=lifespan)
+app.include_router(editor_router)
 
 
 # ------------------------------------------------------------------- модели
@@ -271,6 +274,15 @@ async def ws_endpoint(ws: WebSocket):
 @app.get("/", response_class=HTMLResponse)
 def index():
     page = STATIC_DIR / "index.html"
+    return HTMLResponse(page.read_text(encoding="utf-8"))
+
+
+@app.get("/editor", response_class=HTMLResponse)
+def editor_page():
+    """Монтажный редактор: импорт сценария -> сцены -> шоты -> сборка."""
+    page = STATIC_DIR / "editor.html"
+    if not page.exists():
+        raise HTTPException(500, "нет webapp/static/editor.html")
     return HTMLResponse(page.read_text(encoding="utf-8"))
 
 
