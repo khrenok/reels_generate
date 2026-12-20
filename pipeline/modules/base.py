@@ -137,7 +137,6 @@ class BaseModule:
 
         Возврат: код выхода (0 = успех). Раннер проверяет stop-флаг между
         строк вывода — «Остановить» в пульте убивает движок за секунды.
-
         """
         if self.is_mock():
             return self._mock_run(script, args, mock_lines or [])
