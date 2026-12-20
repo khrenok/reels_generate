@@ -63,6 +63,11 @@ class VideoModule(BaseModule):
         else:
             self._log("timing.json не найден — длина сцен из --frames по умолчанию "
                       "(запустите модуль звука сначала)")
+        # посценный план шотов из монтажного редактора (если писал его)
+        shot_plan_path = ctx.out_dir / "shot_plan.json"
+        if shot_plan_path.exists():
+            args += ["--shot-plan", str(shot_plan_path)]
+            self._log(f"подхвачен монтажный план шотов: {shot_plan_path.name}")
         if steps:
             args += ["--steps", str(int(steps))]
         if not shots:
@@ -83,11 +88,104 @@ class VideoModule(BaseModule):
 
         final = ctx.final_video()
         if self.is_mock():
-            ctx.out_dir.mkdir(parents=True, exist_ok=True)
-            final.touch()
+            self._mock_render(ctx, scenes)
         if not final.exists():
             return ModuleResult(False, ModuleStatus.ERROR,
                                 "движок отработал, но финальный mp4 не найден")
         self._log(f"финальное видео: {final.name}")
         return ModuleResult(True, ModuleStatus.DONE, "видео эпизода собрано",
                             artifacts={"final": str(final)})
+
+    # ------------------------------------------------------------ mock
+
+    def _mock_render(self, ctx: ModuleContext, scenes: str | None):
+        """Mock-рендер ПО-НАСТОЯЩЕМУ (ffmpeg): цветные клипы сцен по timing.json.
+
+        Редактору и пульту нужны playable-mp4 посценно, иначе монтажный стол
+        нечего показывать. Длина каждого клипа = длина сцены по timing.json,
+        клипы склеиваются в финал concat'ом — ровно как настоящий движок.
+        """
+        import json as _json
+        import subprocess as _sp
+
+        timing = ctx.timing_data() or {}
+        fps = int(timing.get("fps", 24))
+        ep = ctx.episode_data()
+        clips_dir = ctx.out_dir / "clips"
+        clips_dir.mkdir(parents=True, exist_ok=True)
+        pal = ["0x1a2a3a", "0x3a1a2a", "0x1a3a2a", "0x3a2a1a", "0x2a1a3a"]
+
+        def _sel(sc) -> list:
+            sel = ep.get("scenes", [])
+            if scenes:
+                rng = str(scenes).split("-")
+                a = int(rng[0]); b = int(rng[1]) if len(rng) > 1 else a
+                sel = [s for s in sel if a <= s["scene_number"] <= b]
+            return sel
+
+        clip_paths = []
+        for i, s in enumerate(_sel(scenes)):
+            n = int(s["scene_number"])
+            tsc = next((t for t in timing.get("scenes", [])
+                        if t["scene_number"] == n), None)
+            dur = float(tsc["end"] - tsc["start"]) if tsc else 2.0
+            target = clips_dir / f"scene_{n:02d}.mp4"
+            txt = f"S{n} · {s.get('location', '')[:20]} · {s.get('time_of_day', '')}"
+            cmd = ["ffmpeg", "-y", "-f", "lavfi",
+                   "-i", f"color=c={pal[i % len(pal)]}:s={704}x{1280}:r={fps}:d={dur:.2f}",
+                   "-vf", (f"drawtext=text='{txt}':fontsize=26:fontcolor=white:"
+                           "x=(w-text_w)/2:y=(h-text_h)/2"),
+                   "-pix_fmt", "yuv420p", str(target)]
+            try:
+                _sp.run(cmd, check=True, capture_output=True)
+                clip_paths.append(target)
+                self._log(f"[mock] сцена {n}: клип {dur:.1f} c "
+                          f"({target.name}) отрисован ffmpeg'ом")
+            except Exception as e:
+                self._log(f"[mock] сцена {n}: ffmpeg не отрисовал ({e}) — "
+                          "клип-заглушка")
+                target.touch()
+                clip_paths.append(target)
+
+        # шоты тоже: если есть план редактора — по клипу на шот
+        plan_path = ctx.out_dir / "shot_plan.json"
+        if plan_path.exists():
+            plan = _json.loads(plan_path.read_text(encoding="utf-8"))
+            for n_s, entry in plan.items():
+                n = int(n_s)
+                for si, sh in enumerate(entry.get("shots", [])):
+                    frames = int(sh.get("frames", 49))
+                    sprefix = f"scene_{n:02d}_s{si:02d}"
+                    target = clips_dir / f"{sprefix}.mp4"
+                    dur = frames / fps
+                    kind = sh.get("kind", "shot")
+                    cmd = ["ffmpeg", "-y", "-f", "lavfi",
+                           "-i", f"color=c=0x101820:s={704}x{1280}:r={fps}:d={dur:.2f}",
+                           "-vf", (f"drawtext=text='shot {si + 1} [{kind}] "
+                                   f"{frames}f':fontsize=30:fontcolor=white:"
+                                   "x=(w-text_w)/2:y=(h-text_h)/2"),
+                           "-pix_fmt", "yuv420p", str(target)]
+                    try:
+                        _sp.run(cmd, check=True, capture_output=True)
+                        self._log(f"[mock] шот {n}-{si + 1} [{kind}]: "
+                                  f"клип {dur:.1f} c")
+                    except Exception:
+                        target.touch()
+
+        if not clip_paths:
+            return
+        # финал: склейка клипов сцен
+        lst = ctx.out_dir / "_concat.txt"
+        lst.write_text("".join(f"file '{p.resolve().as_posix()}'\n"
+                               for p in clip_paths), encoding="utf-8")
+        try:
+            _sp.run(["ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
+                     "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18",
+                     str(ctx.final_video())], check=True, capture_output=True)
+            self._log(f"[mock] финальный ролик собран из клипов сцен: "
+                      f"{ctx.final_video().name}")
+        except Exception as e:
+            self._log(f"[mock] склейка не удалась ({e}) — файл-заглушка")
+            ctx.final_video().touch()
+        finally:
+            lst.unlink(missing_ok=True)

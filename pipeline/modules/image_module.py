@@ -135,7 +135,25 @@ class ImageModule(BaseModule):
         for s in ep.get("scenes", []):
             if scenes and s["scene_number"] not in scenes:
                 continue
-            (frames_dir / f"scene_{s['scene_number']:02d}.png").touch()
+            png = frames_dir / f"scene_{s['scene_number']:02d}.png"
+            self._mock_png(png, f"S{s['scene_number']} · "
+                             f"{s.get('location', '')[:16]}")
             self._log(f"[mock] кадр сцены {s['scene_number']} отрисован (LoRA 0.9)")
         return ModuleResult(True, ModuleStatus.DONE, "[mock] кадры готовы",
                             artifacts={"frames_dir": str(frames_dir)})
+
+    def _mock_png(self, png: Path, txt: str) -> None:
+        """Кадр-заглушка — НАСТОЯЩАЯ PNG (ffmpeg): превью в монтажном столе
+        редактора не должно быть «битой картинкой». Без ffmpeg/шрифта — хотя бы
+        пустой файл (стол сам покажет заглушку «нет превью»)."""
+        import subprocess as _sp
+        txt = txt.replace("'", "")[:24]      # короткая подпись влезает в 360px
+        cmd = ["ffmpeg", "-y", "-f", "lavfi",
+               "-i", "color=c=0x233047:s=360x640:d=1",
+               "-vf", (f"drawtext=text='{txt}':fontsize=16:fontcolor=white:"
+                       "x=(w-text_w)/2:y=(h-text_h)/2"),
+               "-frames:v", "1", str(png)]
+        try:
+            _sp.run(cmd, check=True, capture_output=True)
+        except Exception:
+            png.touch()

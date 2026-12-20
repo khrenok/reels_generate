@@ -73,23 +73,45 @@ class AudioModule(BaseModule):
                                        "audio_dir": str(ctx.out_dir / "audio")})
 
     def _write_mock_timing(self, ctx: ModuleContext):
-        """Мок-режим: правдоподобный timing.json, чтобы цепь поехала дальше."""
+        """Мок-режим: правдоподобный timing.json, чтобы цепь поехала дальше.
+
+        lines заполняется репликами сцены (пропорционально длине текста):
+        иначе пустые субтитры и раскадровка шотов молчат даже в демо."""
+        import timing_core as tc
+
         ctx.timing_path.parent.mkdir(parents=True, exist_ok=True)
-        scenes = ctx.episode_data().get("scenes", []) if ctx.episode_path.exists() else []
+        ep = ctx.episode_data() if ctx.episode_path.exists() else {"scenes": []}
+        t, total_lines = 0.0, 0.0
+        scenes_out, lines_out = [], []
+        for i, s in enumerate(ep.get("scenes", [])):
+            n = s.get("scene_number", i + 1)
+            dlg = s.get("dialogue", []) or []
+            weights = [max(len(str(d.get("line", ""))), 1) for d in dlg] or [1]
+            speech = 14.2 if dlg else 0.0
+            video = tc.scene_video_seconds(speech, fps=24)
+            start = t
+            cur = tc.SCENE_START_PAD
+            for d, w in zip(dlg, weights):
+                dur = speech * w / sum(weights)
+                lines_out.append({"scene_number": n,
+                                  "character": d.get("character", "?"),
+                                  "line": d.get("line", ""),
+                                  "start": round(cur, 2),
+                                  "seconds": round(dur, 2)})
+                cur += dur + tc.PAUSE_BETWEEN_LINES
+            scenes_out.append({
+                "scene_number": n,
+                "dialogue_seconds": round(speech, 2),
+                "start": round(start, 2),
+                "end": round(start + video, 2),
+            })
+            t += video
         timing = {
             "episode": ctx.episode_number,
             "fps": 24,
-            "total_seconds": 96.4,
-            "lines": [],
-            "scenes": [
-                {
-                    "scene_number": s.get("scene_number", i + 1),
-                    "dialogue_seconds": 14.2,
-                    "start": round(i * 19.3, 2),
-                    "end": round((i + 1) * 19.3, 2),
-                }
-                for i, s in enumerate(scenes)
-            ],
+            "total_seconds": round(t, 2),
+            "lines": lines_out,
+            "scenes": scenes_out,
         }
         ctx.timing_path.write_text(json.dumps(timing, ensure_ascii=False, indent=2),
                                    encoding="utf-8")

@@ -106,10 +106,45 @@ class EditorAgent(BaseModule):
         return float(probe.stdout.strip())
 
     def _mock(self, ctx: ModuleContext) -> ModuleResult:
+        """Мок-сборка выпуска — но файлы настоящие: редактору нужен playable mp4.
+
+        voiced = копия финала (кропнутая до длительности озвучки по timing.json),
+        srt = субтитры из timing.json. Так монтажный стол и пульт показывают
+        настоящий играбельный ролик даже в демо-режиме без TTS/ComfyUI.
+        """
         voiced = ctx.voiced_video()
         ctx.out_dir.mkdir(parents=True, exist_ok=True)
-        voiced.touch()
-        (ctx.out_dir / f"episode_{ctx.episode_number:03d}.srt").touch()
-        self._log("[mock] аудиодорожка собрана, субтитры вжаты, QC: 96.4 c")
+        import shutil as _sh
+        final = ctx.final_video()
+        if final.exists() and final.stat().st_size > 0:
+            _sh.copyfile(final, voiced)
+        else:
+            voiced.touch()
+        # srt из timing.json (если есть) — по строкам реплик
+        timing = ctx.timing_data() or {}
+        entries = []
+        cursor = {}
+        for s in timing.get("scenes", []):
+            cursor[s["scene_number"]] = float(s.get("start", 0.0))
+        for ln in timing.get("lines", []):
+            n = ln.get("scene_number")
+            st = cursor.get(n, 0.0) + float(ln.get("start", 0.0))
+            dur = float(ln.get("seconds", 2.0))
+            entries.append((st, st + dur, f"{ln.get('character', '')}: "
+                                         f"{ln.get('line', '')}"))
+        srt_path = ctx.out_dir / f"episode_{ctx.episode_number:03d}.srt"
+
+        def _srt_time(sec: float) -> str:
+            h = int(sec // 3600); sec -= h * 3600
+            m = int(sec // 60);   sec -= m * 60
+            s = int(sec);         ms = int((sec - s) * 1000)
+            return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+
+        with open(srt_path, "w", encoding="utf-8") as f:
+            for i, (a, b, text) in enumerate(entries, 1):
+                f.write(f"{i}\n{_srt_time(a)} --> {_srt_time(b)}\n{text}\n\n")
+        self._log(f"[mock] voiced-ролик собран ({voiced.name}), "
+                  f"субтитры: {srt_path.name} ({len(entries)} реплик)")
         return ModuleResult(True, ModuleStatus.DONE, "[mock] выпуск собран",
-                            artifacts={"voiced": str(voiced)})
+                            artifacts={"voiced": str(voiced),
+                                       "srt": str(srt_path)})
