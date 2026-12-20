@@ -46,6 +46,24 @@ python generate_audio.py --episode episodes\ep001.json --video output\episode_00
 - `workflow_api.json` / `image_workflow_api.json` в репо — рабочие примеры;
   свои экспортируйте из своей сборки ComfyUI.
 
+## Модульный пульт (новое): веб-управление пайплайном
+
+Пайплайн рефакторится в независимые модули + агенты (ветка `feature/modular-pipeline`,
+см. **ARCHITECTURE.md**): сценарий, реплики, звук, картинки (LoRA), видео +
+агенты **Режиссёр** (цепь, контроль лимита 2-3 мин, сжатие диалогов) и
+**Монтажёр** (финальная сборка + QC). Управление и мониторинг — веб-пульт:
+
+```powershell
+pip install fastapi "uvicorn[standard]"
+python run_webapp.py            # http://127.0.0.1:8020
+# демо без Ollama/ComfyUI/TTS: python run_webapp.py --mock
+```
+
+В пульте: карточки модулей (включение в цепи, кнопка «Тест» — одиночный
+прогон любого модуля), полный «Прогон» под управлением режиссёра, остановка,
+живая консоль движков, редакторы settings.json и story_bible.json.
+Проверки каркаса: `python tests/smoke_test.py` (21 проверка, движки не нужны).
+
 ## Гайды
 
 - `VOICES_GUIDE.md` — настройка голосов: Silero vs Chatterbox, референсы,
