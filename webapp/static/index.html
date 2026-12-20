@@ -135,6 +135,9 @@ dialog .row{display:flex;gap:10px;margin-top:10px;justify-content:flex-end}
   </div>
   <span id="mockBadge" class="badge mock" style="display:none">демо-режим (mock)</span>
   <div id="statusChip"><span class="dot"></span><span id="statusText">подключение…</span></div>
+  <a href="/editor" style="font-size:13px;text-decoration:none;color:var(--accent);
+    border:1px solid var(--accent);border-radius:8px;padding:7px 12px"
+    title="монтажный стол: сцены, шоты, перегенерация">Монтажный редактор</a>
   <button id="btnStop" class="danger" title="Остановить текущий прогон">Остановить</button>
   <button id="btnSettings">Настройки</button>
   <button id="btnBible">Библия</button>
@@ -227,7 +230,7 @@ async function api(path, method, body) {
   return r.json();
 }
 const fmtTime = (ts) => new Date(ts * 1000).toLocaleTimeString("ru-RU");
-const esc = (s) => String(s ?? "").replace(/[&<>" ]/g,
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g,
   (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 
 /* ------------------------------------------------------------ опрос состояния */
@@ -373,7 +376,6 @@ function renderRunner() {
       + (r.current_module ? ` · ${MODULES[r.current_module]?.title || r.current_module}` : "")
       + (r.stop_requested ? " · останавливаю" : "");
   } else {
-    const last = [...(r.module_states || {})].length ? null : null;
     chip.classList.add("done");
     txt = "ожидает команды";
   }
