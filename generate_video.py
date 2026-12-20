@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
-"""
-Контур 2: автогенерация видео-эпизода из JSON-сценария через ComfyUI API.
+"""Контур 2: автогенерация видео-эпизода из JSON-сценария через ComfyUI API.
 Под RTX 5080 (16 ГБ): стартовые кадры Flux + анимация Wan 2.2 TI2V-5B (720P @ 24 fps),
 склейка ffmpeg. Формат серии: 2-3 минуты.
 
@@ -781,7 +780,7 @@ def set_steps(wf: dict, steps: int):
             n["inputs"]["steps"] = steps
             done += 1
     if done:
-        print(f"  steps -> {steps} ({done} сэмплер(ов) видео)")
+        print(f"  steps -> {steps} ({done} сэмплер(ов) видео")
 
 
 def set_fps(wf: dict, fps: int):
@@ -1421,7 +1420,7 @@ def concat(clips: list[Path], out_path: Path):
     """Склейка клипов ffmpeg'ом (concat demuxer + перекодирование: у чанков может
     отличаться метаданные потока, а надёжность стыков важнее пары секунд CPU)."""
     lst = out_path.parent / "_concat.txt"
-    lst.write_text("".join(f"file '{c.resolve().as_posix()}'\n" for c in clips), encoding="utf-8")
+    lst.write_text("".join(f"file '{c.resolve().as_posix()}\n" for c in clips), encoding="utf-8")
     subprocess.run([
         "ffmpeg", "-y", "-f", "concat", "-safe", "0", "-i", str(lst),
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", str(out_path)
@@ -1439,6 +1438,11 @@ def main():
     p.add_argument("--image-workflow", default=None,
                    help="image_workflow_api.json для стартовых кадров (Flux). Если указан — двухэтапный режим I2V")
     p.add_argument("--scenes", default=None, help="какие сцены рендерить, напр. 1-3 или 5 (по умолчанию все)")
+    p.add_argument("--shot-plan", default=None,
+                   help="JSON-файл посценного плана шотов из монтажного редактора: "
+                        "{'scene_number': {'shots': [{'kind','frames','subject'}, ...]}}. "
+                        "Суммы кадров приводятся к контракту timing_core (сумма = чанкам сцены), "
+                        "поэтому аудио-синхрон не ломается. Перекрывает автораскадровку для указанных сцен")
     p.add_argument("--width", type=int, default=704, help="ширина видео (704 = нативный 720P Wan 2.2 вертикали)")
     p.add_argument("--height", type=int, default=1280, help="высота видео")
     p.add_argument("--frame-width", type=int, default=704, help="ширина стартового кадра Flux")
@@ -1555,6 +1559,14 @@ def main():
             args.fps = int(timing_fps)
         print(f"Тайминги загружены из {args.timing} — длина сцен подгоняется под озвучку")
 
+    # посценный план шотов из монтажного редактора (монтажный стол)
+    editor_plan = {}
+    if args.shot_plan:
+        raw_plan = json.loads(Path(args.shot_plan).read_text(encoding="utf-8"))
+        editor_plan = {int(k): v for k, v in raw_plan.items()}
+        print(f"Монтажный план шотов: {args.shot_plan} "
+              f"(сцен с планом: {len(editor_plan)})")
+
     scenes = ep["scenes"]
     if args.scenes:
         rng = args.scenes.split("-")
@@ -1589,7 +1601,32 @@ def main():
         # по timing.json). Сумма кадров шотов = сумме чанков — синхрон с аудио тот же.
         shots = None
         dlg_s = timing_map.get(n, 0.0) if timing_map else 0.0
-        if args.shots and dlg_s > 0:
+        plan_entry = editor_plan.get(n) if editor_plan else None
+        if plan_entry and dlg_s > 0:
+            # монтажный план редактора: кадры сводятся к контракту суммы
+            raw_frames = [int(sh.get("frames", 0)) or 1 for sh in plan_entry.get("shots", [])]
+            fixed_frames, note = tc.normalize_custom_shots(raw_frames, dlg_s, fps=args.fps)
+            if fixed_frames is None:
+                print(f"  ВНИМАНИЕ: план редактора для сцены {n} не сходится ({note}) — "
+                      "использую автораскадровку")
+            else:
+                if note:
+                    print(f"  план редактора сцены {n}: {note}")
+                lines = scene_lines(timing, n, s, dlg_s)
+                raw = assign_shots(fixed_frames, lines, args.fps)
+                for sh, fr in zip(raw, fixed_frames):
+                    sh["frames"] = fr
+                shots = plan_framing(s, raw, lines)
+                # kinds/subject из плана редактора имеют приоритет над автораскладкой
+                rshots = plan_entry.get("shots", [])
+                for i, sh in enumerate(shots):
+                    if i < len(rshots):
+                        if rshots[i].get("kind"):
+                            sh["kind"] = rshots[i]["kind"]
+                        if rshots[i].get("subject"):
+                            sh["subject"] = rshots[i]["subject"]
+                print(f"  раскадровка по плану редактора: {len(shots)} шотов")
+        elif args.shots and dlg_s > 0:
             shot_frames = tc.plan_scene_shots(dlg_s, fps=args.fps)
             lines = scene_lines(timing, n, s, dlg_s)
             if len(shot_frames) > 1 and lines:
