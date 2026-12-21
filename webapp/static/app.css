@@ -215,6 +215,8 @@ select option{background:var(--bg-2);color:var(--text-1)}
 }
 .badge--accent{color:var(--accent);background:var(--accent-soft);border-color:rgba(242,181,68,.35)}
 .badge--info{color:var(--info);background:var(--info-soft);border-color:rgba(88,166,255,.3)}
+.badge--mono{font:500 10.5px/1 var(--font-mono);text-transform:none;letter-spacing:0;
+  max-width:280px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 /* статус-пилюли карточек модулей */
 .statuspill{

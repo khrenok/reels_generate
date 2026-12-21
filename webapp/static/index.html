@@ -46,6 +46,19 @@
   display:flex;gap:8px;align-items:flex-start;cursor:pointer;
   font-size:13px;color:var(--text-2);line-height:1.45;margin:0 0 var(--sp-3);
 }
+/* ---------- модели LLM ---------- */
+.modelfield{margin:0 0 var(--sp-3)}
+.modelfield>label{display:block;font:600 11px/1 var(--font-sans);color:var(--text-2);
+  margin-bottom:6px;letter-spacing:.02em;text-transform:uppercase}
+.modelfield input{
+  width:100%;font:500 12px/1.3 var(--font-mono);color:var(--text-1);
+  background:var(--bg-inset);border:1px solid var(--line-2);border-radius:var(--r-sm);
+  padding:8px 10px;
+}
+.modelfield input:focus{outline:none;border-color:var(--accent);
+  box-shadow:0 0 0 3px var(--accent-soft)}
+.modelfield input::placeholder{color:var(--text-3)}
+.panel__head .panel__meta.is-down{color:var(--err)}
 #consoleTools{margin-bottom:8px}
 #console.console{height:340px}
 </style>
@@ -105,6 +118,34 @@
         </button>
         <div id="nextHint" class="hint" style="margin-top:10px"></div>
         <div id="runMessage" class="hint hint--strong" style="margin-top:8px;white-space:pre-wrap"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head">
+        <h2>Модели LLM</h2>
+        <span class="panel__meta" id="modelsOllamaState"></span>
+      </div>
+      <div class="panel__body">
+        <div class="modelfield">
+          <label for="modelScript">Сценарий (контур 1)</label>
+          <input id="modelScript" list="ollamaModels" placeholder="унаследована: paths.model" spellcheck="false">
+        </div>
+        <div class="modelfield">
+          <label for="modelDialogue">Реплики / диалоги</label>
+          <input id="modelDialogue" list="ollamaModels" placeholder="унаследована: paths.model" spellcheck="false">
+        </div>
+        <datalist id="ollamaModels"></datalist>
+        <div class="hint" style="margin-top:8px">
+          Пусто = наследовать <code>paths.model</code> из настроек. Список подсказок —
+          модели, установленные в Ollama (сейчас <span id="ollamaUpState">—</span>).
+          Сохраняется в settings.json (<code>models.script / models.dialogue</code>),
+          применяется при следующем запуске контура.
+        </div>
+        <button id="btnSaveModels" class="btn btn--primary btn--block" style="margin-top:10px">
+          <svg class="i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+          Сохранить выбор моделей
+        </button>
       </div>
     </section>
 
@@ -384,6 +425,53 @@ $("#modeToggle").addEventListener("click", async () => {
   }
 });
 
+/* ------------------------------------------------------------ модели LLM */
+let MODELS = null;      // последний ответ /api/models
+
+async function loadModels() {
+  try {
+    MODELS = await api("/api/models");
+    renderModels();
+  } catch (e) { /* пульт недоступен — панель просто останется пустой */ }
+}
+
+function renderModels() {
+  if (!MODELS) return;
+  const dl = $("#ollamaModels");
+  dl.innerHTML = (MODELS.installed || []).map(n => `<option value="${esc(n)}">`).join("");
+  $("#ollamaUpState").textContent = MODELS.ollama_up
+    ? "запущен: " + (MODELS.installed || []).length + " мод."
+    : "не запущен — подсказок нет, впишите имя руками";
+  const meta = $("#modelsOllamaState");
+  meta.textContent = MODELS.ollama_up ? "ollama: живой" : "ollama: не отвечает";
+  meta.classList.toggle("is-down", !MODELS.ollama_up);
+  // показываем выбор как он есть: пустое поле = наследование paths.model
+  $("#modelScript").value = MODELS.overridden_script || "";
+  $("#modelDialogue").value = MODELS.overridden_dialogue || "";
+  $("#modelScript").placeholder = "унаследована: " + (MODELS.default || "—");
+  $("#modelDialogue").placeholder = "унаследована: " + (MODELS.default || "—");
+  const busy = !!(STATE && STATE.runner && STATE.runner.busy);
+  $("#btnSaveModels").disabled = busy;
+}
+
+$("#btnSaveModels").addEventListener("click", async () => {
+  const busy = STATE && STATE.runner && STATE.runner.busy;
+  if (busy) { $("#runMessage").textContent = "прогон идёт — модели не меняются"; return; }
+  const contour = (id) => $("#"+id).value.trim();
+  try {
+    const r = await api("/api/models", "POST", [
+      {contour: "script", model: contour("modelScript")},
+      {contour: "dialogue", model: contour("modelDialogue")},
+    ]);
+    MODELS = r;
+    renderModels();
+    const chosen = MODELS.models;
+    $("#runMessage").textContent =
+      "модели сохранены: сценарий — " + chosen.script.chosen +
+      ", реплики — " + chosen.dialogue.chosen;
+  } catch (err) { $("#runMessage").textContent = err.message; }
+});
+
 /* ------------------------------------------------------------ эпизоды */
 function renderEpisodes() {
   const box = $("#episodes");
@@ -446,7 +534,7 @@ $("#btnClear").addEventListener("click", () => { $("#console").innerHTML = ""; }
 function wsConnect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => { $("#wsState").textContent = "поток: живой"; refresh(); };
+  ws.onopen = () => { $("#wsState").textContent = "поток: живой"; refresh(); loadModels(); };
   ws.onmessage = (m) => {
     try { appendLine(JSON.parse(m.data)); } catch (e) {}
     if (["status", "done", "error", "decision"].includes(JSON.parse(m.data).kind))
@@ -497,6 +585,7 @@ $("#bibleSave").addEventListener("click", async () => {
 
 /* ------------------------------------------------------------ старт */
 refresh();
+loadModels();
 wsConnect();
 </script>
 </body>
