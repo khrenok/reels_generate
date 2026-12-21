@@ -45,6 +45,7 @@ def check(name: str, cond: bool, note: str = ""):
     RESULTS.append((PASS if cond else FAIL, name, note))
     print(f"  [{PASS if cond else FAIL}] {name}" + (f" — {note}" if note else ""))
 
+
 SCRIPT = """СЦЕНА 1. МАСТЕРСКАЯ. ВЕЧЕР.
 Вера протирает антикварное зеркало, в стекле появляется трещина.
 
