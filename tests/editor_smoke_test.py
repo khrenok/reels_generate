@@ -12,12 +12,15 @@
   6. план шотов подхвачен: scene_NN_sII.mp4 на шоты;
   7. сборка финала из клипов сцен + voiced-выпуск;
   8. правка диалогов сцены через API (текст реплики меняется в epNNN.json);
- 9. media-раздача артефактов (Range-запрос mp4) и защита от выхода
+  9. media-раздача артефактов (Range-запрос mp4) и защита от выхода
      за корень проекта (../ и соседние каталоги);
 10. кадры-превью сцен в mock — настоящие PNG (ffmpeg), не пустые файлы;
 11. доступности стола (fps, список эпизодов);
 12. переключение демо/боевого режима (/api/mock): флаг в settings.json,
-    событие в шину, блокировка (409) на время прогона.
+    событие в шину, блокировка (409) на время прогона;
+13. выбор модели LLM для контуров сценария и реплик (/api/models):
+    наследование paths.model, сохранение сброс, шина получает события
+    «модель сценария/реплик» и детальные логи вызовов модулей.
 
 Тест самодостаточен: поднимает FastAPI TestClient на временной папке проекта.
 """
@@ -214,7 +217,7 @@ def main() -> int:
     check("regen image запущен", r.status_code == 200, r.text[:120])
     _wait_runner(runner, note="кадры сцены 2")
     png = tmp / "output" / "ep001" / "frames" / "scene_02.png"
-    ok_png = png.exists() and png.stat().st_size > 500 and \
+    ok_png = png.exists() and png.stat().st_size > 500 and \\
         png.read_bytes()[:4] == b"\x89PNG"
     check("превью — настоящая PNG (не пустой файл)", ok_png,
           f"{png.stat().st_size if png.exists() else 0} bytes")
@@ -244,7 +247,7 @@ def main() -> int:
     # чтобы не поднимать весь пульт в этом тесте
     from webapp.server import app as pult_app
     from unittest.mock import patch
-    with patch("webapp.server.cfg", cfg), patch("webapp.server.runner", runner), \
+    with patch("webapp.server.cfg", cfg), patch("webapp.server.runner", runner), \\
             patch("webapp.server.bus", srv_bus):
         pc = TestClient(pult_app)
         r = pc.get("/api/state")
@@ -273,6 +276,80 @@ def main() -> int:
         else:
             check("переключение во время прогона -> 409 (прогон не стартовал)",
                   False, msg)
+
+    print("== 13. выбор модели LLM (сценарий / реплики) ==")
+    from webapp.server import app as pult_app
+    from unittest.mock import patch
+    with patch("webapp.server.cfg", cfg), patch("webapp.server.runner", runner), \\
+            patch("webapp.server.bus", srv_bus):
+        pc = TestClient(pult_app)
+        r = pc.get("/api/models")
+        check("GET /api/models -> 200", r.status_code == 200, r.text[:160])
+        m = r.json()
+        check("наследование по умолчанию (overridden=false)",
+              m["models"]["script"]["overridden"] is False and
+              m["models"]["dialogue"]["overridden"] is False)
+        check("chosen = paths.model при наследовании",
+              m["models"]["script"]["chosen"] ==
+              cfg.paths.get("model", "t-tech/T-pro-it-2.1:q4_K_M"))
+        # Ollama в среде теста не поднят — список пуст, но эндпоинт живой
+        check("Ollama не поднят -> installed=[], ollama_up=false (не ошибка)",
+              m["installed"] == [] and m["ollama_up"] is False)
+
+        r = pc.post("/api/models", json={"choices": [
+            {"contour": "script", "model": "qwen3:32b"},
+            {"contour": "dialogue", "model": "qwen3:30b-a3b"},
+        ]})
+        check("POST /api/models (оба контура) -> 200", r.status_code == 200,
+              r.text[:160])
+        m = r.json()
+        check("модель сценария сохранена и видна",
+              m["models"]["script"]["chosen"] == "qwen3:32b")
+        check("модель реплик сохранена и видна",
+              m["models"]["dialogue"]["chosen"] == "qwen3:30b-a3b")
+        saved = json.loads((tmp / "settings.json").read_text(encoding="utf-8"))
+        check("settings.json: models.script/dialogue записаны",
+              saved.get("models", {}).get("script") == "qwen3:32b" and
+              saved.get("models", {}).get("dialogue") == "qwen3:30b-a3b")
+        check("событие о смене моделей улетело в шину",
+              any("модели LLM" in str(e.get("message", ""))
+                  for e in srv_bus.tail(20)))
+
+        r = pc.post("/api/models", json={"choices": [
+            {"contour": "script", "model": ""},
+        ]})
+        check("сброс контура на наследование -> 200", r.status_code == 200)
+        m = r.json()
+        check("после сброса: script наследует, dialogue остаётся",
+              m["models"]["script"]["overridden"] is False and
+              m["models"]["dialogue"]["chosen"] == "qwen3:30b-a3b")
+        r = pc.post("/api/models", json={"choices": [
+            {"contour": "bogus", "model": "x"}]})
+        check("неизвестный контур -> 400", r.status_code == 400)
+        # модели применяются: контур реплик в mock прогоне логирует выбранную модель
+        ok, msg = runner.run_module("dialogue", episode_number=num,
+                                    args={"mode": "polish", "scenes": [1]})
+        if ok:
+            _wait_runner(runner, note="прогон реплик с выбранной моделью")
+            check("детальный лог: модель реплик в шине",
+                  any("модель реплик" in str(e.get("message", ""))
+                      for e in srv_bus.tail(60)))
+        else:
+            check("детальный лог: модель реплик в шине (прогон не стартовал)",
+                  False, msg)
+        # и контур сценария логирует модель
+        ok, msg = runner.run_module("script", episode_number=num)
+        if ok:
+            _wait_runner(runner, note="прогон сценария с моделью")
+            check("детальный лог: модель сценария в шине (решение)",
+                  any("модель сценария" in str(e.get("message", ""))
+                      for e in srv_bus.tail(80)))
+        else:
+            check("детальный лог: модель сценария в шине (прогон не стартовал)",
+                  False, msg)
+        check("детальный лог: вызовы модулей с аргументами в шине",
+              any("вызов модуля" in str(e.get("message", ""))
+                  for e in srv_bus.tail(120)))
 
     failed = [x for x in RESULTS if x[0] == FAIL]
     print(f"\nИтог: {len(RESULTS) - len(failed)}/{len(RESULTS)} проверок прошло")
