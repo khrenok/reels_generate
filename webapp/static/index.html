@@ -62,7 +62,10 @@
       <div class="appbar__sub">reels_generate · сценарий → реплики → звук → кадры (LoRA) → видео → монтаж</div>
     </div>
   </div>
-  <span id="mockBadge" class="badge badge--accent" hidden>демо-режим</span>
+  <button id="modeToggle" class="btn btn--ghost" hidden title="переключить демо/боевой режим (settings.json: pipeline.mock)">
+    <svg class="i" viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/><circle cx="12" cy="12" r="4"/></svg>
+    <span id="modeToggleLbl">демо-режим</span>
+  </button>
   <div id="statusChip" class="conn"><span class="dot"></span><span id="statusText">подключение…</span></div>
   <div class="appbar__spacer"></div>
   <a class="btn btn--ghost" href="/editor" title="монтажный стол: сцены, шоты, перегенерация">
@@ -206,7 +209,7 @@ async function refresh() {
     $("#nextHint").textContent = STATE.next_episode
       ? ("следующий по библии: №" + STATE.next_episode + " (пустое поле = он)")
       : "библия не найдена — создайте story_bible.json";
-    $("#mockBadge").hidden = !STATE.mock;
+    renderModeToggle();
   } catch (e) {
     $("#statusText").textContent = "пульт недоступен: " + e.message;
   }
@@ -347,6 +350,39 @@ function renderRunner() {
   $("#btnStop").disabled = !r.busy;
   $("#btnRun").disabled = r.busy;
 }
+
+/* ------------------------------------------------- режим: демо / боевой */
+function renderModeToggle() {
+  const b = $("#modeToggle");
+  b.hidden = false;
+  const inMock = !!STATE.mock;
+  b.classList.toggle("btn--accent", inMock);   // в демо кнопка янтарная
+  b.title = inMock
+    ? "сейчас демо-режим: движки имитируются. Нажмите — боевой режим (реальная генерация: Ollama, ComfyUI, TTS)"
+    : "сейчас боевой режим: реальная генерация. Нажмите — демо-режим (движки имитируются, без Ollama/ComfyUI/TTS)";
+  $("#modeToggleLbl").textContent = inMock ? "демо-режим" : "боевой режим";
+  b.disabled = !!STATE.runner.busy;           // на время прогона менять нельзя
+}
+
+$("#modeToggle").addEventListener("click", async () => {
+  const goMock = !STATE.mock;                  // клик = переключить
+  if (!goMock) {
+    const ok = confirm("Включить боевой режим?\n\n"
+      + "Движки перестанут имитироваться: прогон запустит реальную генерацию —\n"
+      + "Ollama (сценарии), ComfyUI (кадры LoRA и видео), TTS (озвучка).\n"
+      + "Убедитесь, что сервисы доступны, а тяжёлые зависимости установлены.");
+    if (!ok) return;
+  }
+  try {
+    const r = await api("/api/mock", "POST", { mock: goMock });
+    await refresh();
+    $("#runMessage").textContent = goMock
+      ? "режим: демо — движки имитируются"
+      : "режим: боевой — реальная генерация (Ollama/ComfyUI/TTS)";
+  } catch (e) {
+    $("#runMessage").textContent = e.message;
+  }
+});
 
 /* ------------------------------------------------------------ эпизоды */
 function renderEpisodes() {

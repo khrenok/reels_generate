@@ -175,6 +175,7 @@
     </div>
   </div>
   <div id="statusChip" class="conn"><span class="dot"></span><span id="statusText">подключение…</span></div>
+  <span id="modeBadge" class="badge badge--accent" hidden title="демо-режим: движки имитируются — переключается кнопкой в шапке пульта (/)">демо-режим</span>
   <div class="appbar__spacer"></div>
   <button id="btnImport" class="btn btn--primary">
     <svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v5M9.5 14.5h5"/></svg>
@@ -904,6 +905,17 @@ function appendLine(ev) {
   box.appendChild(ln);
   while (box.children.length > 300) box.removeChild(box.firstChild);
   if ($("#autoscroll").checked) box.scrollTop = box.scrollHeight;
+  if (ev.module === "runner" && /режим работы:/u.test(String(ev.message))) {
+    refreshModeBadge(/демо/u.test(ev.message));   // режим сменили в пульте — бейдж едет и сюда
+  }
+}
+
+/* режим работы: демо/боевой — бейдж в шапке редактора */
+async function refreshModeBadge() {
+  try {
+    const st = await api("/api/state");
+    $("#modeBadge").hidden = !st.mock;
+  } catch (e) { /* пульт недоступен — бейдж просто не покажем */ }
 }
 
 function wsConnect() {
@@ -948,6 +960,7 @@ $("#inspectorBody").addEventListener("input", () => { INSPECTOR_DIRTY = true; })
 $("#inspectorBody").addEventListener("change", () => { INSPECTOR_DIRTY = true; });
 $("#btnClearLog").addEventListener("click", () => { $("#editorConsole").innerHTML = ""; });
 loadEpisodes();
+refreshModeBadge();
 wsConnect();
 </script>
 </body>

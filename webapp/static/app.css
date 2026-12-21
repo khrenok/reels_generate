@@ -120,6 +120,14 @@ svg.i{width:16px;height:16px;flex:none;vertical-align:-3px;
 .btn--ghost{background:transparent;color:var(--text-2)}
 .btn--ghost:hover{background:var(--bg-2);color:var(--text-1);border-color:var(--line-2)}
 
+/* режим работы (демо/боевой) — заметный, но не «кричащий» акцент */
+.btn--accent{
+  background:var(--accent-soft);border-color:rgba(242,181,68,.45);color:var(--accent);
+}
+.btn--accent:hover{
+  background:rgba(242,181,68,.2);border-color:var(--accent-strong);color:var(--accent-strong);
+}
+
 .btn--danger{
   background:var(--err-soft);border-color:rgba(240,109,109,.5);color:#ffa6a6;
 }
