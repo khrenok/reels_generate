@@ -12,7 +12,7 @@
   6. план шотов подхвачен: scene_NN_sII.mp4 на шоты;
   7. сборка финала из клипов сцен + voiced-выпуск;
   8. правка диалогов сцены через API (текст реплики меняется в epNNN.json);
-  9. media-раздача артефактов (Range-запрос mp4) и защита от выхода
+ 9. media-раздача артефактов (Range-запрос mp4) и защита от выхода
      за корень проекта (../ и соседние каталоги);
 10. кадры-превью сцен в mock — настоящие PNG (ffmpeg), не пустые файлы;
 11. доступности стола (fps, список эпизодов);
@@ -217,7 +217,7 @@ def main() -> int:
     check("regen image запущен", r.status_code == 200, r.text[:120])
     _wait_runner(runner, note="кадры сцены 2")
     png = tmp / "output" / "ep001" / "frames" / "scene_02.png"
-    ok_png = png.exists() and png.stat().st_size > 500 and \\
+    ok_png = png.exists() and png.stat().st_size > 500 and \
         png.read_bytes()[:4] == b"\x89PNG"
     check("превью — настоящая PNG (не пустой файл)", ok_png,
           f"{png.stat().st_size if png.exists() else 0} bytes")
@@ -247,7 +247,7 @@ def main() -> int:
     # чтобы не поднимать весь пульт в этом тесте
     from webapp.server import app as pult_app
     from unittest.mock import patch
-    with patch("webapp.server.cfg", cfg), patch("webapp.server.runner", runner), \\
+    with patch("webapp.server.cfg", cfg), patch("webapp.server.runner", runner), \
             patch("webapp.server.bus", srv_bus):
         pc = TestClient(pult_app)
         r = pc.get("/api/state")
@@ -280,7 +280,7 @@ def main() -> int:
     print("== 13. выбор модели LLM (сценарий / реплики) ==")
     from webapp.server import app as pult_app
     from unittest.mock import patch
-    with patch("webapp.server.cfg", cfg), patch("webapp.server.runner", runner), \\
+    with patch("webapp.server.cfg", cfg), patch("webapp.server.runner", runner), \
             patch("webapp.server.bus", srv_bus):
         pc = TestClient(pult_app)
         r = pc.get("/api/models")
