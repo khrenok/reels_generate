@@ -16,7 +16,7 @@
 
 Архитектура одного прогона: HTTP-поток только дёргает раннер, работа
 идёт в фоновом потоке, события бегут через шину — HTTP не блокируется
-даже на ночных рендерах.
+dаже на ночных рендерах.
 """
 
 from __future__ import annotations
@@ -89,6 +89,12 @@ class ModuleRunRequest(BaseModel):
 class PipelineStartRequest(BaseModel):
     episode_number: int | None = None
     new_episode: bool = False
+
+
+class MockToggle(BaseModel):
+    """POST /api/mock — переключение демо/боевого режима."""
+
+    mock: bool
 
 
 class SettingsReplace(BaseModel):
@@ -170,6 +176,23 @@ def api_pipeline_start(body: PipelineStartRequest):
 @app.post("/api/pipeline/stop")
 def api_pipeline_stop():
     return runner.stop()
+
+
+@app.post("/api/mock")
+def api_mock_toggle(body: MockToggle):
+    """Переключение демо/боевого режима (settings.json: pipeline.mock).
+
+    Смена режима блокируется на время прогона: модули читают флаг при
+    запуске, гонка «mock» -> «боевой» среди цепи ломает артефакты.
+    """
+    if runner.busy():
+        raise HTTPException(409, "прогон идёт — сначала остановите его")
+    if cfg.mock != body.mock:
+        cfg.data["pipeline"]["mock"] = bool(body.mock)
+        cfg.save()
+    mode_ru = "демо (движки имитируются)" if body.mock else "боевой (реальная генерация)"
+    bus.emit("status", "runner", f"режим работы: {mode_ru}")
+    return {"ok": True, "mock": cfg.mock}
 
 
 @app.get("/api/settings")
