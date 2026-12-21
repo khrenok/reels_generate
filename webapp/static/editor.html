@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Монтажный редактор — reels_generate</title>
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1" y="2.5" width="22" height="19" rx="3" fill="%230a0c10" stroke="%23f2b544" stroke-width="1.6"/><path d="M6.5 2.5v19M17.5 2.5v19M1 8.5h5.5M1 15.5h5.5M17.5 8.5h5.5M17.5 15.5h5.5" stroke="%23f2b544" stroke-width="1.6"/></svg>'>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+/* ---------- монтажный стол (таймлайн) ---------- */
+.timeline-wrap{position:relative}
+.timeline-wrap::before,.timeline-wrap::after{
+  content:"";position:absolute;top:0;bottom:12px;width:14px;z-index:1;
+  pointer-events:none}
+.timeline-wrap::before{left:0;background:linear-gradient(90deg,var(--bg-1),transparent)}
+.timeline-wrap::after{right:0;background:linear-gradient(270deg,var(--bg-1),transparent)}
+.timeline{
+  display:flex;gap:10px;overflow-x:auto;padding:4px 2px 12px;
+  scroll-snap-type:x proximity;
+  justify-content:safe center;   /* мало сцен — стол по центру, много — скролл */
+}
+.tl-scene{
+  flex:1 0 198px;max-width:280px;scroll-snap-align:start;
+  border:1px solid var(--line-1);border-radius:var(--r-md);
+  background:var(--bg-2);cursor:pointer;overflow:hidden;
+  transition:border-color var(--tr),transform var(--tr),box-shadow var(--tr);
+}
+.tl-scene:hover{border-color:var(--line-2);transform:translateY(-2px)}
+.tl-scene.is-active{
+  border-color:rgba(242,181,68,.75);
+  box-shadow:0 0 0 1px rgba(242,181,68,.4),var(--shadow-2);
+}
+.tl-scene .thumb{position:relative;aspect-ratio:9/16;background:var(--bg-inset);
+  display:flex;align-items:center;justify-content:center;color:var(--text-3);font-size:11px}
+.tl-scene .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tl-scene .scnum{
+  position:absolute;top:6px;left:6px;z-index:2;
+  font:700 11px/1 var(--font-mono);padding:3px 7px;border-radius:6px;
+  background:rgba(5,8,12,.72);color:#eef2f8;
+}
+.tl-scene.is-active .scnum{background:var(--accent);color:#201503}
+.tl-scene .dur{
+  position:absolute;bottom:6px;right:6px;z-index:2;
+  font:500 10.5px/1 var(--font-mono);padding:3px 6px;border-radius:6px;
+  background:rgba(5,8,12,.72);color:#e7ecf4;
+}
+.tl-scene .meta{padding:8px 10px 10px}
+.tl-scene .loc{font:600 13px/1.25 var(--font-sans);color:var(--text-1);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-scene .sub{display:flex;gap:6px;margin-top:3px;font-size:11.5px;color:var(--text-3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-scene .chips{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap}
+
+/* ---------- инспектор сцены ---------- */
+.insp-head{margin-bottom:var(--sp-3)}
+.insp-head .insp-loc{font:600 16px/1.3 var(--font-sans)}
+.insp-head .insp-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+
+.player{position:relative;max-width:380px;margin:0 auto}
+.player video,#preview{
+  width:100%;aspect-ratio:9/16;background:#000;border-radius:var(--r-lg);
+  display:block;border:1px solid var(--line-1);
+}
+.player .no-clip{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  color:var(--text-3);font-size:12px;text-align:center;padding:12px;
+  background:var(--bg-inset);border:1px dashed var(--line-2);border-radius:var(--r-lg);
+  aspect-ratio:9/16;
+}
+.player .no-clip svg.i{width:26px;height:26px}
+.player .overlay{
+  position:absolute;left:10px;bottom:56px;max-width:calc(100% - 20px);
+  background:rgba(8,12,20,.82);color:#fff;font:500 12px/1.4 var(--font-sans);
+  padding:4px 11px;border-radius:8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.player .overlay:empty{display:none}
+.shotbar{display:flex;gap:3px;max-width:380px;margin:10px auto 0}
+.shotbar:empty{display:none}
+.shotbar i{height:6px;border-radius:3px;background:var(--line-2);flex-grow:1;min-width:8px;
+  transition:background .12s}
+.shotbar i.done{background:rgba(242,181,68,.38)}
+.shotbar i.cur{background:var(--accent);box-shadow:0 0 6px rgba(242,181,68,.55)}
+
+/* поля сцены */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+@media(max-width:640px){.grid-2{grid-template-columns:1fr}}
+
+/* ---------- редактор реплик ---------- */
+#dialogueEditor .dlg-line{
+  display:grid;grid-template-columns:30px minmax(90px,150px) 1fr 122px 30px;
+  gap:8px;align-items:start;
+  border:1px solid var(--line-1);border-radius:var(--r-md);
+  background:var(--bg-2);padding:9px;margin-bottom:8px;
+}
+.dlg-line .ava{
+  width:30px;height:30px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font:700 13px/1 var(--font-sans);color:var(--text-2);
+  background:var(--bg-3);border:1px solid var(--line-2);
+  margin-top:1px;user-select:none;
+}
+.dlg-line input.who{padding:6px 9px;font-size:12.5px}
+.dlg-line textarea{min-height:56px;font-size:13px}
+.dlg-line select.emo{padding:6px 26px 6px 9px;font-size:12px}
+.dlg-line .del{margin-top:2px}
+
+/* ---------- редактор шотов ---------- */
+#shotsEditor .shot{
+  display:grid;grid-template-columns:22px minmax(150px,auto) 84px minmax(110px,1fr) 30px;
+  gap:8px;align-items:center;
+  border:1px solid var(--line-1);border-radius:var(--r-md);
+  background:var(--bg-2);padding:7px 9px;margin-bottom:8px;
+}
+.shot .idx{font:700 12px/1 var(--font-mono);color:var(--text-3);text-align:center}
+.kind-pills{display:flex;gap:4px;flex-wrap:wrap}
+.kind-pill{position:relative;display:inline-flex;cursor:pointer}
+.kind-pill input{position:absolute;opacity:0;pointer-events:none}
+.kind-pill span{
+  display:inline-flex;padding:4px 9px;border-radius:var(--r-pill);
+  font:500 11.5px/1 var(--font-sans);color:#c9d2e0;
+  background:var(--bg-3);border:1px solid var(--line-2);
+  transition:color var(--tr),background var(--tr),border-color var(--tr);
+}
+.kind-pill:hover span{border-color:#3a4250;color:var(--text-1)}
+.kind-pill input:checked + span{
+  color:var(--accent);background:var(--accent-soft);
+  border-color:rgba(242,181,68,.5);
+}
+.kind-pill input:focus-visible + span{outline:2px solid var(--focus-ring);outline-offset:1px}
+.shot input.fr{text-align:center;padding:6px 4px}
+.shot input.subj{padding:6px 9px;font-size:12.5px;max-width:280px}
+#shotsNote{font-size:11.5px;color:var(--warn);margin-top:6px;min-height:15px;white-space:pre-wrap}
+
+/* ---------- импорт ---------- */
+#importText{height:290px;font:12.5px/1.55 var(--font-mono)}
+.imp-opts{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.imp-opts .fld{margin:0}
+.imp-opts input[type=number]{width:180px}
+.check{
+  display:inline-flex;gap:8px;align-items:center;cursor:pointer;
+  font-size:12.5px;color:var(--text-2);
+}
+
+/* ---------- мобильная верстка ---------- */
+@media(max-width:640px){
+  #dialogueEditor .dlg-line{
+    grid-template-columns:30px 1fr 30px;
+    grid-template-areas:"a who del" "emo emo emo" "txt txt txt";
+  }
+  .dlg-line .ava{grid-area:a}
+  .dlg-line input.who{grid-area:who}
+  .dlg-line select.emo{grid-area:emo}
+  .dlg-line textarea{grid-area:txt}
+  .dlg-line .del{grid-area:del}
+  #shotsEditor .shot{display:flex;flex-wrap:wrap;gap:6px}
+  .shot .idx{flex:none}
+  .shot input.fr{flex:0 0 84px}
+  .shot input.subj{flex:1 1 140px}
+  .actions--foot{flex-direction:column;align-items:stretch}
+  .actions--foot .divide{display:none}
+}
+</style>
+</head>
+<body>
+
+<header class="appbar">
+  <div class="appbar__brand">
+    <span class="appbar__logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+    </span>
+    <div>
+      <div class="appbar__title">Монтажный редактор</div>
+      <div class="appbar__sub">импорт сценария → сцены → шоты → посценная правка → сборка</div>
+    </div>
+  </div>
+  <div id="statusChip" class="conn"><span class="dot"></span><span id="statusText">подключение…</span></div>
+  <span id="modeBadge" class="badge badge--accent" hidden title="демо-режим: движки имитируются — переключается кнопкой в шапке пульта (/)">демо-режим</span>
+  <div class="appbar__spacer"></div>
+  <button id="btnImport" class="btn btn--primary">
+    <svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v5M9.5 14.5h5"/></svg>
+    Импорт сценария
+  </button>
+  <a class="btn btn--ghost" href="/">
+    <svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+    Пульт пайплайна
+  </a>
+</header>
+
+<div class="shell">
+  <aside>
+    <section class="panel">
+      <div class="panel__head"><h2>Эпизоды</h2></div>
+      <div class="panel__body" id="episodes">
+        <div class="empty">
+          <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+          загрузка…
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head"><h2>Выпуск эпизода</h2></div>
+      <div class="panel__body">
+        <video id="finalVideo" controls playsinline hidden
+               style="width:100%;border-radius:var(--r-md);border:1px solid var(--line-1);background:#000"></video>
+        <div id="finalMeta" class="hint" style="margin:10px 0"></div>
+        <div class="actions" style="flex-direction:column;align-items:stretch">
+          <button id="btnAssemble" class="btn btn--primary btn--block">
+            <svg class="i" viewBox="0 0 24 24"><path d="M20.2 6 16.8 9.4"/><path d="M13 7.5l3.4-3.4"/><path d="M20.2 6a2 2 0 0 1 .8 3.5L20 10.5"/><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M9 15h6"/></svg>
+            <span class="lbl">Собрать ролик</span>
+          </button>
+          <a id="btnDownload" class="btn btn--ghost btn--block" hidden download>
+            <svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M6 11l6 6 6-6M4 21h16"/></svg>
+            Скачать
+          </a>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <main>
+    <section class="panel">
+      <div class="panel__head">
+        <h2>Монтажный стол</h2>
+        <span class="panel__meta" id="timelineHint">выберите эпизод слева или импортируйте сценарий</span>
+      </div>
+      <div class="panel__body">
+        <div class="timeline-wrap">
+          <div id="timeline" class="timeline"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="inspector" hidden>
+      <div class="panel__head">
+        <h2>Инспектор сцены</h2>
+      </div>
+      <div class="panel__body" id="inspectorBody"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head">
+        <h2>Живой лог пайплайна</h2>
+        <span class="panel__meta" id="editorState"></span>
+      </div>
+      <div class="panel__body">
+        <div class="console-tools">
+          <label><input type="checkbox" id="autoscroll" checked> автоскролл</label>
+          <button class="btn btn--sm btn--ghost" id="btnClearLog">очистить</button>
+        </div>
+        <div id="editorConsole" class="console"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlgImport">
+  <div class="dlg__head">
+    <svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v5M9.5 14.5h5"/></svg>
+    <h3>Импорт сценария</h3>
+  </div>
+  <div class="dlg__body">
+    <div class="dlg__note">
+      Заголовки сцен «СЦЕНА 1. ЛОКАЦИЯ. ВРЕМЯ» (или «1 ИНТ. МАСТЕРСКАЯ - НОЧЬ», «### Сцена 3»),
+      реплики «ИМЯ (эмоция): текст». Можно вставить готовый JSON эпизода — сцены разберутся
+      автоматически и попадут в монтажный стол.
+    </div>
+    <div class="fld"><label>Название эпизода</label>
+      <input id="importTitle" placeholder="необязательно"></div>
+    <div class="fld"><label>Текст сценария</label>
+      <textarea id="importText" spellcheck="false"
+        placeholder="СЦЕНА 1. МАСТЕРСКАЯ. ВЕЧЕР.&#10;Вера у зеркала.&#10;&#10;ВЕРА (тревожно): Я три недели реставрировала это зеркало..."></textarea></div>
+    <div class="imp-opts">
+      <div class="fld">
+        <input id="importNum" type="number" min="1" step="1" style="width:190px"
+          placeholder="№ эпизода (пусто — следующий)">
+      </div>
+      <label class="check">
+        <input id="importOverwrite" type="checkbox">
+        перезаписать, если эпизод уже есть
+      </label>
+    </div>
+    <div class="errtext" id="importErr"></div>
+  </div>
+  <div class="dlg__foot">
+    <button id="importCancel" class="btn btn--ghost">Отмена</button>
+    <button id="importGo" class="btn btn--primary">
+      <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      Разбить на сцены
+    </button>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <svg class="i i-ok" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+  <svg class="i i-err" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+  <span class="toast__text"></span>
+</div>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+let EPISODES = [];
+let CURRENT = null;        // {episode_number, scenes: [...], ...}
+let SELECTED_SCENE = null;  // номер выбранной сцены
+let ACTIVE_TAB = "scene";   // активный таб инспектора — переживает перерисовки
+let CONSOLE_BUFFER = [];
+let INSPECTOR_SIG = "";      // снимок данных выбранной сцены: перерисовка только при изменении
+let INSPECTOR_DIRTY = false; // юзер правит инспектор руками — автообновление не вмешивается
+let TOAST_TIMER = null;
+
+/* ------------------------------------------------------------ утилиты */
+async function api(path, method, body) {
+  const opt = {method: method || "GET", headers: {"Content-Type": "application/json"}};
+  if (body !== undefined) opt.body = JSON.stringify(body);
+  const r = await fetch(path, opt);
+  if (!r.ok) {
+    let msg = r.status + " " + r.statusText;
+    try { msg = (await r.json()).detail || msg; } catch (e) {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g,
+  (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const fmtTime = (ts) => new Date(ts * 1000).toLocaleTimeString("ru-RU");
+function toast(msg, ok = true) {
+  const t = $("#toast");
+  t.querySelector(".toast__text").textContent = msg;
+  t.classList.toggle("is-err", !ok);
+  t.classList.add("is-shown");
+  clearTimeout(TOAST_TIMER);
+  TOAST_TIMER = setTimeout(() => t.classList.remove("is-shown"), 4200);
+}
+function fmtDur(s) { return (s == null) ? "—" : (s.toFixed(1) + " c"); }
+const initialOf = (name) => {
+  const ch = String(name || "").trim();
+  return ch ? ch[0].toUpperCase() : "?";
+};
+function plural(n, one, few, many) {   // 1 реплика / 2 реплики / 5 реплик
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
+  return many;
+}
+const pluralLines = (n) => n + " " + plural(n, "реплика", "реплики", "реплик");
+
+/* ------------------------------------------------------------ эпизоды */
+async function loadEpisodes() {
+  try {
+    EPISODES = await api("/api/editor/episodes");
+    renderEpisodes();
+  } catch (e) {
+    $("#episodes").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
+  }
+}
+
+function renderEpisodes() {
+  const box = $("#episodes");
+  if (!EPISODES.length) {
+    box.innerHTML = `
+      <div class="empty">
+        <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+        <span>эпизодов нет — импортируйте сценарий,<br>он разберётся на сцены автоматически</span>
+        <button class="btn btn--sm btn--primary" id="btnImportEmpty">Импорт сценария</button>
+      </div>`;
+    const b = box.querySelector("#btnImportEmpty");
+    if (b) b.addEventListener("click", () => $("#btnImport").click());
+    return;
+  }
+  box.innerHTML = `<div class="rows">` + EPISODES.map(e => `
+    <div class="row-item ${CURRENT && CURRENT.episode_number === e.number ? "is-active" : ""}"
+         data-num="${e.number}">
+      <span class="num">${e.number}</span>
+      <span class="title" title="${esc(e.title || "")}">${esc(e.title || "без названия")}</span>
+      <span class="rowchips">
+        ${e.has_final
+          ? '<span class="chip chip--ok" title="есть финальный ролик"><span class="dot"></span>финал</span>'
+          : ""}
+      </span>
+    </div>`).join("") + `</div>` +
+    `<div class="legend">«финал» — собранный выпуск эпизода готов</div>`;
+  box.querySelectorAll(".row-item").forEach(el => {
+    el.addEventListener("click", () => openEpisode(parseInt(el.dataset.num, 10)));
+  });
+}
+
+/* ------------------------------------------------------------ эпизод */
+async function openEpisode(n, opts) {
+  /* opts.auto — обновление по событиям шины: выбор сцены и введённые правки
+     НЕ сбрасываются; инспектор перерисовывается только если данные выбранной
+     сцены реально изменились и юзер не редактирует руками */
+  const auto = !!(opts && opts.auto);
+  try {
+    CURRENT = await api(`/api/editor/episodes/${n}`);
+    renderEpisodes();
+    renderTimeline();
+    renderFinal();
+    if (CURRENT.scenes.length) {
+      if (!auto) {
+        SELECTED_SCENE = null;
+        selectScene(CURRENT.scenes[0].scene_number);
+      } else if (SELECTED_SCENE && !sceneOf(SELECTED_SCENE)) {
+        SELECTED_SCENE = null;
+        $("#inspector").hidden = true;
+      } else {
+        refreshInspectorSafe();
+      }
+    } else {
+      SELECTED_SCENE = null;
+      $("#inspector").hidden = true;
+    }
+    updateBusyButtons();
+  } catch (e) {
+    if (!auto) toast(e.message, false);
+  }
+}
+
+function renderTimeline() {
+  const tl = $("#timeline");
+  const hint = $("#timelineHint");
+  if (!CURRENT) return;
+  hint.textContent = `эпизод ${CURRENT.episode_number} «${CURRENT.title}» — ` +
+    `сцен ${CURRENT.scenes.length}` +
+    (CURRENT.total_seconds ? ` · ~${CURRENT.total_seconds} c` : "") +
+    (CURRENT.busy ? " · прогон идёт" : "");
+  if (!CURRENT.scenes.length) {
+    tl.innerHTML = `<div class="empty" style="width:100%">
+      <span>в эпизоде нет сцен — импортируйте сценарий заново</span></div>`;
+    return;
+  }
+  const keepScroll = tl.scrollLeft;   // перерисовка стола не сбрасывает прокрутку
+  tl.innerHTML = CURRENT.scenes.map(s => `
+    <div class="tl-scene ${SELECTED_SCENE === s.scene_number ? "is-active" : ""}"
+         data-num="${s.scene_number}">
+      <div class="thumb">
+        ${s.frame ? `<img src="${s.frame}" loading="lazy" alt="" onerror="this.remove()">`
+                  : `<span>нет превью</span>`}
+        <span class="scnum">${s.scene_number}</span>
+        <span class="dur">${fmtDur(s.start != null && s.end != null ? s.end - s.start : null)}</span>
+      </div>
+      <div class="meta">
+        <div class="loc" title="${esc(s.location)}">${esc(s.location || "—")}</div>
+        <div class="sub">
+          <span>${esc(s.time_of_day || "")}</span><span>·</span>
+          <span>${pluralLines(s.dialogue.length)}</span>
+        </div>
+        <div class="chips">
+          <span class="chip ${s.clip ? "chip--ok" : ""}" title="клип сцены"><span class="dot"></span>клип</span>
+          <span class="chip ${s.custom_plan ? "chip--accent" : ""}" title="свой план шотов">шоты</span>
+        </div>
+      </div>
+    </div>`).join("");
+  tl.querySelectorAll(".tl-scene").forEach(el => {
+    el.addEventListener("click", () => selectScene(parseInt(el.dataset.num, 10)));
+  });
+  tl.scrollLeft = keepScroll;
+}
+
+function setVideoSrc(v, url) {
+  const abs = new URL(url, location.href).href;
+  if (v.src !== abs) v.src = url;   // без переустановки — плеер не перезапускается
+}
+
+function renderFinal() {
+  const v = $("#finalVideo");
+  const meta = $("#finalMeta");
+  if (!CURRENT) { v.hidden = true; return; }
+  if (CURRENT.voiced) {
+    setVideoSrc(v, CURRENT.voiced); v.hidden = false;
+    meta.textContent = `озвученный выпуск · «${CURRENT.title || ""}»`;
+    $("#btnDownload").href = CURRENT.voiced;
+    $("#btnDownload").hidden = false;
+  } else if (CURRENT.final) {
+    setVideoSrc(v, CURRENT.final); v.hidden = false;
+    meta.textContent = `финальное видео (без озвучки) · «${CURRENT.title || ""}»`;
+    $("#btnDownload").href = CURRENT.final;
+    $("#btnDownload").hidden = false;
+  } else {
+    v.hidden = true;
+    meta.textContent = "финала нет — сгенерируйте сцены и нажмите «Собрать ролик»";
+    $("#btnDownload").hidden = true;
+  }
+}
+
+/* ------------------------------------------------------------ сцена */
+function selectScene(n) {
+  SELECTED_SCENE = n;
+  renderTimeline();
+  renderInspector();
+  const card = document.querySelector(`.tl-scene[data-num="${n}"]`);
+  if (card) card.scrollIntoView({block: "nearest", inline: "nearest"});
+}
+
+function sceneOf(n) {
+  return CURRENT.scenes.find(s => s.scene_number === n);
+}
+
+/* --------- аккуратное автообновление инспектора (правки не теряются) ---- */
+
+function sceneSignature(s) {
+  if (!s) return "";
+  return JSON.stringify([s.clip, s.frame, s.dialogue_seconds, s.start, s.end,
+    s.dialogue, s.location, s.time_of_day, s.action, s.characters,
+    s.shots, s.custom_plan]);
+}
+
+function inspectorFocused() {
+  const insp = document.getElementById("inspector");
+  return insp.contains(document.activeElement);
+}
+
+function refreshInspectorSafe() {
+  if (!SELECTED_SCENE) return;
+  if (INSPECTOR_DIRTY || inspectorFocused()) return;   // юзер правит — не трогаем
+  const s = sceneOf(SELECTED_SCENE);
+  if (!s) return;
+  if (sceneSignature(s) === INSPECTOR_SIG) return;     // не изменилось — плеер живёт
+  renderInspector();                                   // клип/кадр/реплики обновились
+}
+
+function updateBusyButtons() {
+  const busy = !!(CURRENT && CURRENT.busy);
+  ["btnRegenVideo", "btnRegenImage", "btnRegenAudio", "btnRegenDialogue"]
+    .forEach(id => {
+      const b = document.getElementById(id);
+      if (b) b.disabled = busy;
+    });
+  $("#btnAssemble").disabled = busy || !CURRENT;
+  const st = $("#editorState");
+  if (st) st.textContent = busy ? "прогон идёт — тяжёлые кнопки заблокированы" : "";
+}
+
+/* ---------- табы инспектора ---------- */
+function setTab(name) {
+  ACTIVE_TAB = name;
+  document.querySelectorAll("#inspTabs .tab").forEach(b =>
+    b.classList.toggle("is-active", b.dataset.tab === name));
+  document.querySelectorAll("#inspectorBody .tabpane").forEach(p =>
+    p.hidden = p.dataset.pane !== name);
+}
+
+function renderInspector() {
+  const s = sceneOf(SELECTED_SCENE);
+  const box = $("#inspector");
+  if (!s) { box.hidden = true; return; }
+  box.hidden = false;
+  $("#inspectorBody").innerHTML = `
+    <div class="insp-head">
+      <div class="insp-loc">${esc(s.location || "—")}</div>
+      <div class="insp-meta">
+        <span class="chip chip--mono">сцена ${s.scene_number}</span>
+        ${s.time_of_day ? `<span class="chip">${esc(s.time_of_day)}</span>` : ""}
+        ${s.dialogue_seconds != null
+          ? `<span class="chip chip--info">тайминг ${s.dialogue_seconds} c</span>`
+          : `<span class="chip chip--warn">таймингов нет</span>`}
+      </div>
+    </div>
+
+    <div class="player">
+      ${s.clip ? `<video id="preview" src="${s.clip}" controls playsinline></video>`
+               : `<div class="no-clip" id="preview">
+                    <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+                    <span>клипа нет — перегенерируйте сцену</span>
+                  </div>`}
+      <div class="overlay" id="shotOverlay"></div>
+    </div>
+    <div class="shotbar" id="shotBar"></div>
+
+    <div class="tabs" id="inspTabs" style="margin-top:16px">
+      <button class="tab" data-tab="scene" type="button">Сцена</button>
+      <button class="tab" data-tab="dialogue" type="button">Диалоги · ${(s.dialogue || []).length}</button>
+      <button class="tab" data-tab="shots" type="button">Раскадровка${s.shots ? " · " + s.shots.length : ""}</button>
+    </div>
+
+    <div class="tabpane" data-pane="scene">
+      <div class="grid-2">
+        <div class="fld"><label>Локация</label>
+          <input id="fldLocation" value="${esc(s.location)}"></div>
+        <div class="fld"><label>Время суток</label>
+          <input id="fldTime" value="${esc(s.time_of_day)}"></div>
+      </div>
+      <div class="fld"><label>Действие</label>
+        <textarea id="fldAction" rows="3">${esc(s.action)}</textarea></div>
+      <div class="fld"><label>Персонажи (через запятую)</label>
+        <input id="fldChars" value="${esc((s.characters || []).join(", "))}"></div>
+    </div>
+
+    <div class="tabpane" data-pane="dialogue" ${ACTIVE_TAB !== "dialogue" ? "hidden" : ""}>
+      <div id="dialogueEditor"></div>
+      <button class="btn btn--sm btn--ghost" id="btnAddLine">
+        <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        Добавить реплику
+      </button>
+    </div>
+
+    <div class="tabpane" data-pane="shots" ${ACTIVE_TAB !== "shots" ? "hidden" : ""}>
+      <div class="hint">Разбивка сцены на шоты. Сумма кадров автоматически сводится
+        к длине сцены из timing.json — синхрон с озвучкой не ломается.</div>
+      <div id="shotsEditor" style="margin-top:10px"></div>
+      <div id="shotsNote"></div>
+      <div class="actions" style="margin-top:10px">
+        <button class="btn btn--sm btn--ghost" id="btnAddShot">
+          <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          шот
+        </button>
+        <button class="btn btn--sm btn--ghost" id="btnAutoShots">Автораскадровка</button>
+        <button class="btn btn--sm btn--primary" id="btnSaveShots">Принять план шотов</button>
+      </div>
+    </div>
+
+    <div class="actions actions--foot">
+      <button class="btn btn--primary" id="btnSaveScene">
+        <svg class="i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+        Сохранить сцену
+      </button>
+      <div class="divide"></div>
+      <button class="btn btn--sm" id="btnRegenVideo" title="перегенерировать видео только этой сцены">
+        <svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        видео сцены
+      </button>
+      <button class="btn btn--sm" id="btnRegenImage" title="стартовые кадры сцены (LoRA)">
+        <svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
+        кадры (LoRA)
+      </button>
+      <button class="btn btn--sm" id="btnRegenAudio" title="переозвучка реплик эпизода">
+        <svg class="i" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>
+        аудио
+      </button>
+      <button class="btn btn--sm" id="btnRegenDialogue" title="перегенерация реплик сцены (нужен Ollama)">
+        <svg class="i" viewBox="0 0 24 24"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 6.2l1.4-1.4M17.8 11.8l1.4 1.4M12.2 6.2l-1.4-1.4M3 21l9-9"/></svg>
+        диалоги (LLM)
+      </button>
+    </div>
+    <div class="hint" style="margin-top:10px">Перегенерация — только эта сцена.
+      Сначала «Принять план шотов», если правили раскадровку.</div>
+  `;
+  renderDialogueEditor(s);
+  renderShotsEditor(s);
+  wireInspector(s);
+  wireShotOverlay(s);
+  setTab(ACTIVE_TAB);
+  INSPECTOR_SIG = sceneSignature(s);   // что считаем «эталоном» для автообновления
+  INSPECTOR_DIRTY = false;
+  updateBusyButtons();
+}
+
+/* ------------------------------------------------------------ диалоги */
+const EMOTIONS = ["нейтрально","спокойно","тревожно","взволнованно","тихо",
+  "громко","иронично","холодно","умоляюще","с надрывом","радостно"];
+
+function renderDialogueEditor(s) {
+  const box = $("#dialogueEditor");
+  box.innerHTML = (s.dialogue || []).map((d, i) => `
+    <div class="dlg-line" data-i="${i}">
+      <span class="ava" title="${esc(d.character)}">${esc(initialOf(d.character))}</span>
+      <input class="who" value="${esc(d.character)}" placeholder="имя" title="говорящий">
+      <textarea rows="2" placeholder="реплика">${esc(d.line)}</textarea>
+      <select class="emo" title="эмоция">${EMOTIONS.map(e =>
+        `<option ${e === d.emotion ? "selected" : ""}>${e}</option>`).join("")}</select>
+      <button class="btn btn--icon btn--danger del" data-del="${i}" title="удалить реплику">
+        <svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
+      </button>
+    </div>`).join("") || `<div class="empty" style="margin-bottom:10px">
+      <span>реплик нет — добавьте первую</span></div>`;
+  box.querySelectorAll("[data-del]").forEach(b => {
+    b.addEventListener("click", () => {
+      CURRENT && (sceneOf(SELECTED_SCENE).dialogue.splice(+b.dataset.del, 1));
+      renderDialogueEditor(sceneOf(SELECTED_SCENE));
+    });
+  });
+}
+
+/* ------------------------------------------------------------ шоты */
+const KINDS = [["two_shot", "общий"], ["speaker", "говорящий"],
+               ["reaction", "реакция"], ["closeup", "крупный"]];
+const KIND_RU = Object.fromEntries(KINDS);   // код плана -> русская подпись
+
+function renderShotsEditor(s) {
+  const box = $("#shotsEditor");
+  let shots = s.shots && s.shots.length ? s.shots.map(x => ({...x})) : null;
+  if (!shots) {
+    // дефолт: 1 шот на всё
+    shots = [{frames: null, kind: "two_shot", subject: ""}];
+  }
+  box.innerHTML = shots.map((sh, i) => `
+    <div class="shot" data-i="${i}">
+      <span class="idx">${i + 1}</span>
+      <span class="kind-pills">${KINDS.map(([v, l]) =>
+        `<label class="kind-pill" title="план камеры">
+           <input type="radio" name="kind${i}" value="${v}" ${sh.kind === v ? "checked" : ""}>
+           <span>${l}</span></label>`).join("")}</span>
+      <input class="fr" type="number" min="49" max="241" step="4"
+        placeholder="${sh.frames || "авто"}" value="${sh.frames || ""}" title="число кадров">
+      <input class="subj" value="${esc(sh.subject || "")}" placeholder="кому в кадре (имя)">
+      <button class="btn btn--icon btn--danger" data-del="${i}" title="удалить шот">
+        <svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
+      </button>
+    </div>`).join("");
+  box._shots = shots;
+  box.querySelectorAll("[data-del]").forEach(b => {
+    b.addEventListener("click", () => {
+      const arr = $("#shotsEditor")._shots;
+      arr.splice(+b.dataset.del, 1);
+      redrawShots(arr);
+    });
+  });
+}
+
+function redrawShots(shots) {
+  renderShotsEditor({shots: shots.map(x => ({...x}))});
+  // перерисовка сохраняет radio-выборы через параметры
+}
+
+function wireShotOverlay(s) {
+  /* Оверлей шотов: на каком шоте сейчас плеер (только для сцен со своим планом). */
+  const bar = $("#shotBar");
+  const ov = $("#shotOverlay");
+  const v = document.getElementById("preview");
+  const shots = (s.custom_plan && s.shots && s.shots.length) ? s.shots : null;
+  if (!bar || !ov) return;
+  ov.textContent = "";
+  bar.innerHTML = "";
+  if (!shots) return;
+  const fr = shots.map(sh => Math.max(1, parseInt(sh.frames, 10) || 1));
+  bar.innerHTML = shots.map((sh, i) =>
+    `<i style="flex-grow:${fr[i]}" title="${esc(shotLabel(sh, i, shots.length))}"></i>`).join("");
+  const segs = [...bar.children];
+  const upd = () => {
+    const fps = (CURRENT && CURRENT.fps) || 24;
+    const t = (v ? v.currentTime : 0) * fps;
+    let run = 0, idx = shots.length - 1;
+    for (let i = 0; i < shots.length; i++) {
+      if (t < run + fr[i]) { idx = i; break; }
+      run += fr[i];
+    }
+    segs.forEach((el, i) => { el.className = i < idx ? "done" : (i === idx ? "cur" : ""); });
+    ov.textContent = shotLabel(shots[idx], idx, shots.length);
+  };
+  if (v) v.addEventListener("timeupdate", upd);
+  upd();
+}
+
+function shotLabel(sh, i, n) {
+  return `шот ${i + 1}/${n} · ${KIND_RU[sh.kind] || sh.kind}` +
+    (sh.subject ? " · " + sh.subject : "") +
+    (sh.frames ? " · " + sh.frames + " кадров" : "");
+}
+
+/* ------------------------------------------------------------ инспектор */
+function wireInspector(s) {
+  document.querySelectorAll("#inspTabs .tab").forEach(b =>
+    b.addEventListener("click", () => setTab(b.dataset.tab)));
+  $("#btnAddLine").addEventListener("click", () => {
+    s.dialogue.push({character: "", line: "", emotion: "нейтрально"});
+    renderDialogueEditor(s);
+  });
+  $("#btnSaveScene").addEventListener("click", async () => {
+    const scene = collectScene(s);
+    try {
+      await api(`/api/editor/episodes/${CURRENT.episode_number}/scenes/${s.scene_number}`,
+                "POST", {scene});
+      toast(`сцена ${s.scene_number} сохранена`);
+      INSPECTOR_DIRTY = false;
+      await openEpisode(CURRENT.episode_number, {auto: true}); // выбор сцены остаётся
+    } catch (e) { toast(e.message, false); }
+  });
+  $("#btnAddShot").addEventListener("click", () => {
+    const arr = collectShots();
+    arr.push({frames: null, kind: "speaker", subject: ""});
+    renderShotsEditor({shots: arr});
+  });
+  $("#btnAutoShots").addEventListener("click", () => {
+    // локальная автораскадровка: по числу реплик, если timing есть
+    const t = s.dialogue_seconds;
+    if (t == null) { toast("сначала запустите аудио-контур (timing.json)", false); return; }
+    const nshots = Math.max(1, Math.min(6, Math.ceil(t / 9)));
+    const arr = [];
+    for (let i = 0; i < nshots; i++) {
+      arr.push({frames: null, kind: i === 0 ? "two_shot" : "speaker", subject: ""});
+    }
+    renderShotsEditor({shots: arr});
+    toast(`автораскадровка: ${nshots} шотов (принять план — кнопка ниже)`);
+  });
+  $("#btnSaveShots").addEventListener("click", async () => {
+    const shots = collectShots();
+    try {
+      const r = await api(`/api/editor/episodes/${CURRENT.episode_number}/shot-plan`,
+                          "POST", {scene_number: s.scene_number, shots});
+      $("#shotsNote").textContent = "план принят: " + r.frames.join(", ") +
+        " кадров (" + r.note + ")";
+      toast(`план шотов сцены ${s.scene_number} принят`);
+      INSPECTOR_DIRTY = false;
+      await openEpisode(CURRENT.episode_number, {auto: true});   // остаёмся на сцене
+    } catch (e) { $("#shotsNote").textContent = e.message; toast(e.message, false); }
+  });
+  $("#btnRegenVideo").addEventListener("click", () =>
+    regenScene(s, "video"));
+  $("#btnRegenImage").addEventListener("click", () =>
+    regenScene(s, "image"));
+  $("#btnRegenAudio").addEventListener("click", () =>
+    regenScene(s, "audio"));
+  $("#btnRegenDialogue").addEventListener("click", () => {
+    regenScene(s, "dialogue", "polish");
+  });
+}
+
+function collectScene(s) {
+  const rows = [...document.querySelectorAll("#dialogueEditor .dlg-line")];
+  const dialogue = rows.map(r => ({
+    character: r.querySelector(".who").value.trim(),
+    line: r.querySelector("textarea").value.trim(),
+    emotion: r.querySelector(".emo").value,
+  })).filter(d => d.character && d.line);
+  return {
+    scene_number: s.scene_number,
+    location: $("#fldLocation").value,
+    time_of_day: $("#fldTime").value,
+    action: $("#fldAction").value,
+    characters: $("#fldChars").value.split(",").map(x => x.trim()).filter(Boolean),
+    layout: s.layout || {},
+    dialogue,
+    visual_prompt: s.visual_prompt || "",
+    shot_notes: s.shot_notes || "",
+  };
+}
+
+function collectShots() {
+  const box = $("#shotsEditor");
+  return [...box.querySelectorAll(".shot")].map((row, i) => {
+    const kind = row.querySelector(`input[name=kind${i}]:checked`);
+    const fr = row.querySelector(".fr").value;
+    return {
+      frames: fr ? parseInt(fr, 10) : null,
+      kind: kind ? kind.value : "speaker",
+      subject: row.querySelector(".subj").value.trim(),
+    };
+  });
+}
+
+async function regenScene(s, what, mode) {
+  try {
+    const r = await api(`/api/editor/episodes/${CURRENT.episode_number}/regen`,
+                        "POST", {scene_number: s.scene_number, what, mode: mode || ""});
+    toast(`${what}: ${r.message}`);
+    await openEpisode(CURRENT.episode_number, {auto: true}); // кнопки уйдут в busy
+  } catch (e) { toast(e.message, false); }
+}
+
+/* ------------------------------------------------------------ сборка */
+$("#btnAssemble").addEventListener("click", async () => {
+  if (!CURRENT) return;
+  const btn = $("#btnAssemble");
+  const lbl = btn.querySelector(".lbl");
+  btn.disabled = true;
+  lbl.textContent = "Собираю…";
+  try {
+    const r = await api(`/api/editor/episodes/${CURRENT.episode_number}/assemble`,
+                        "POST", {});
+    toast(r.message);
+    await openEpisode(CURRENT.episode_number, {auto: true});
+  } catch (e) { toast(e.message, false); }
+  finally { lbl.textContent = "Собрать ролик"; updateBusyButtons(); }
+});
+
+/* ------------------------------------------------------------ импорт */
+$("#btnImport").addEventListener("click", () => {
+  $("#importErr").textContent = "";
+  $("#importText").value = "";
+  $("#importTitle").value = "";
+  $("#importNum").value = "";
+  $("#importOverwrite").checked = false;
+  $("#dlgImport").showModal();
+});
+$("#importCancel").addEventListener("click", () => $("#dlgImport").close());
+$("#importGo").addEventListener("click", async () => {
+  try {
+    const num = parseInt($("#importNum").value, 10);
+    const r = await api("/api/editor/import", "POST", {
+      text: $("#importText").value,
+      title: $("#importTitle").value,
+      episode_number: num || null,
+      overwrite: $("#importOverwrite").checked,
+    });
+    $("#dlgImport").close();
+    let msg = `импорт: эпизод ${r.episode_number}, сцен ${r.scenes}`;
+    if (r.warnings && r.warnings.length) msg += "\n" + r.warnings.join("\n");
+    toast(msg, !r.warnings || !r.warnings.length);
+    await loadEpisodes();
+    await openEpisode(r.episode_number);
+  } catch (e) {
+    $("#importErr").textContent = e.message;
+  }
+});
+
+/* ------------------------------------------------------------ консоль */
+function appendLine(ev) {
+  const box = $("#editorConsole");
+  const ln = document.createElement("div");
+  ln.className = "ln " + ev.kind;
+  ln.innerHTML = `<span class="t">${fmtTime(ev.ts)}</span>` +
+    `<span class="src">${esc(ev.module || "система")}</span>` +
+    `<span class="m">${esc(ev.message)}</span>`;
+  box.appendChild(ln);
+  while (box.children.length > 300) box.removeChild(box.firstChild);
+  if ($("#autoscroll").checked) box.scrollTop = box.scrollHeight;
+  if (ev.module === "runner" && /режим работы:/u.test(String(ev.message))) {
+    refreshModeBadge(/демо/u.test(ev.message));   // режим сменили в пульте — бейдж едет и сюда
+  }
+}
+
+/* режим работы: демо/боевой — бейдж в шапке редактора */
+async function refreshModeBadge() {
+  try {
+    const st = await api("/api/state");
+    $("#modeBadge").hidden = !st.mock;
+  } catch (e) { /* пульт недоступен — бейдж просто не покажем */ }
+}
+
+function wsConnect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => {
+    $("#statusText").textContent = "поток: живой";
+    $("#statusChip").classList.add("conn--done");
+    $("#statusChip").classList.remove("conn--err");
+    loadEpisodes();
+  };
+  ws.onmessage = (m) => {
+    try {
+      const ev = JSON.parse(m.data);
+      appendLine(ev);
+      if (["status", "done", "error", "decision"].includes(ev.kind) && CURRENT) {
+        scheduleRefresh();   // дебаунс: стол обновляется, а не дёргается на каждое событие
+      }
+    } catch (e) {}
+  };
+  ws.onclose = () => {
+    $("#statusText").textContent = "поток: переподключение…";
+    $("#statusChip").classList.remove("conn--done");
+    $("#statusChip").classList.add("conn--err");
+    setTimeout(wsConnect, 2000);
+  };
+  ws.onerror = () => ws.close();
+}
+
+let REFRESH_TIMER = null;
+function scheduleRefresh() {
+  if (REFRESH_TIMER) return;
+  REFRESH_TIMER = setTimeout(() => {
+    REFRESH_TIMER = null;
+    if (CURRENT) openEpisode(CURRENT.episode_number, {auto: true});
+  }, 400);
+}
+
+/* ------------------------------------------------------------ старт */
+/* правки юзера в инспекторе помечают его «грязным» — автообновление не затирает их */
+$("#inspectorBody").addEventListener("input", () => { INSPECTOR_DIRTY = true; });
+$("#inspectorBody").addEventListener("change", () => { INSPECTOR_DIRTY = true; });
+$("#btnClearLog").addEventListener("click", () => { $("#editorConsole").innerHTML = ""; });
+loadEpisodes();
+refreshModeBadge();
+wsConnect();
+</script>
+</body>
+</html>

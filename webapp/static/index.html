@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>reels_generate — пульт пайплайна</title>
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1" y="2.5" width="22" height="19" rx="3" fill="%230a0c10" stroke="%23f2b544" stroke-width="1.6"/><path d="M6.5 2.5v19M17.5 2.5v19M1 8.5h5.5M1 15.5h5.5M17.5 8.5h5.5M17.5 15.5h5.5" stroke="%23f2b544" stroke-width="1.6"/></svg>'>
+<link rel="stylesheet" href="/static/app.css">
+<style>
+/* ---------- пульт: карточки модулей ---------- */
+#modules{display:grid;grid-template-columns:repeat(auto-fill,minmax(330px,1fr));gap:12px;margin-bottom:var(--sp-4)}
+.mod{
+  background:var(--bg-1);border:1px solid var(--line-1);border-radius:var(--r-lg);
+  padding:13px 14px;display:flex;flex-direction:column;gap:8px;
+  box-shadow:var(--shadow-1);min-width:0;
+  transition:border-color var(--tr),box-shadow var(--tr);
+}
+.mod.is-running{
+  border-color:rgba(242,181,68,.6);
+  box-shadow:0 0 0 1px rgba(242,181,68,.28),var(--shadow-1);
+}
+.mod__head{display:flex;align-items:center;gap:8px;min-width:0}
+.mod__title{font:600 15px/1.25 var(--font-sans);color:var(--text-1);flex:1;min-width:0;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mod__engine{font:500 11px/1.3 var(--font-mono);color:var(--text-3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mod__desc{font-size:12px;color:var(--text-2);line-height:1.5;min-height:34px}
+.mod__avail{display:flex;gap:7px;align-items:flex-start;font-size:12px;color:var(--text-2)}
+.mod__avail svg.i{width:15px;height:15px;margin-top:1px}
+.mod__avail.is-ok{color:var(--ok)}
+.mod__avail.is-ok svg.i{color:var(--ok)}
+.mod__avail.is-bad{color:var(--err)}
+.mod__avail.is-bad svg.i{color:var(--err)}
+.mod__msg{font-size:11px;color:var(--text-3);min-height:16px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mod__foot{display:flex;align-items:center;gap:10px;margin-top:auto;
+  padding-top:9px;border-top:1px solid var(--line-1)}
+.mod__chainlabel{font-size:12px;color:var(--text-3)}
+.mod__chainlabel--lead{color:var(--accent)}
+
+/* ---------- прогон ---------- */
+.runfield{margin:0 0 var(--sp-3)}
+.runfield>label{display:block;font:600 11px/1 var(--font-sans);color:var(--text-2);
+  margin-bottom:6px;letter-spacing:.02em;text-transform:uppercase}
+.check{
+  display:flex;gap:8px;align-items:flex-start;cursor:pointer;
+  font-size:13px;color:var(--text-2);line-height:1.45;margin:0 0 var(--sp-3);
+}
+#consoleTools{margin-bottom:8px}
+#console.console{height:340px}
+</style>
+</head>
+<body>
+
+<header class="appbar">
+  <div class="appbar__brand">
+    <span class="appbar__logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+    </span>
+    <div>
+      <div class="appbar__title">Пульт пайплайна ИИ-сериала</div>
+      <div class="appbar__sub">reels_generate · сценарий → реплики → звук → кадры (LoRA) → видео → монтаж</div>
+    </div>
+  </div>
+  <button id="modeToggle" class="btn btn--ghost" hidden title="переключить демо/боевой режим (settings.json: pipeline.mock)">
+    <svg class="i" viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/><circle cx="12" cy="12" r="4"/></svg>
+    <span id="modeToggleLbl">демо-режим</span>
+  </button>
+  <div id="statusChip" class="conn"><span class="dot"></span><span id="statusText">подключение…</span></div>
+  <div class="appbar__spacer"></div>
+  <a class="btn btn--ghost" href="/editor" title="монтажный стол: сцены, шоты, перегенерация">
+    <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+    Монтажный редактор
+  </a>
+  <button id="btnStop" class="btn btn--danger" title="остановить текущий прогон">
+    <svg class="i" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></svg>
+    Остановить
+  </button>
+  <button id="btnSettings" class="btn btn--ghost">
+    <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    Настройки
+  </button>
+  <button id="btnBible" class="btn btn--ghost">
+    <svg class="i" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h6M9 11h6"/></svg>
+    Библия
+  </button>
+</header>
+
+<div class="shell">
+  <aside>
+    <section class="panel">
+      <div class="panel__head"><h2>Прогон (режиссёр)</h2></div>
+      <div class="panel__body">
+        <div class="runfield">
+          <label for="epNum">№ эпизода</label>
+          <input id="epNum" type="number" min="1" step="1" placeholder="пусто — следующий по библии">
+        </div>
+        <label class="check">
+          <input id="newEpisode" type="checkbox">
+          <span>новый эпизод — сгенерировать сценарий, если файла нет</span>
+        </label>
+        <button id="btnRun" class="btn btn--primary btn--block">
+          <svg class="i" viewBox="0 0 24 24"><path d="M6 4.5l12 7.5-12 7.5z"/></svg>
+          Запустить пайплайн
+        </button>
+        <div id="nextHint" class="hint" style="margin-top:10px"></div>
+        <div id="runMessage" class="hint hint--strong" style="margin-top:8px;white-space:pre-wrap"></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head"><h2>Эпизоды</h2></div>
+      <div class="panel__body" id="episodes"><div class="empty">загрузка…</div></div>
+    </section>
+  </aside>
+
+  <main>
+    <div id="modules"></div>
+
+    <section class="panel">
+      <div class="panel__head">
+        <h2>Консоль — живой поток</h2>
+        <span class="panel__meta" id="wsState"></span>
+      </div>
+      <div class="panel__body">
+        <div class="console-tools" id="consoleTools">
+          <label><input type="checkbox" id="autoscroll" checked> автоскролл</label>
+          <button class="btn btn--sm btn--ghost" id="btnClear">очистить</button>
+        </div>
+        <div id="console" class="console"></div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<dialog id="dlgSettings">
+  <div class="dlg__head">
+    <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+    <h3>Настройки пайплайна (settings.json)</h3>
+  </div>
+  <div class="dlg__body">
+    <div class="dlg__note">
+      Включение модулей, аргументы движков (fps/steps/размеры), лимит серии,
+      движок озвучки, демо-режим (pipeline.mock). Формат — JSON.
+    </div>
+    <textarea id="settingsText" spellcheck="false" style="height:56vh"></textarea>
+    <div class="errtext" id="settingsErr"></div>
+  </div>
+  <div class="dlg__foot">
+    <button id="settingsCancel" class="btn btn--ghost">Отмена</button>
+    <button id="settingsSave" class="btn btn--primary">Сохранить</button>
+  </div>
+</dialog>
+
+<dialog id="dlkBible">
+  <div class="dlg__head">
+    <svg class="i" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h6M9 11h6"/></svg>
+    <h3>Библия сериала (story_bible.json)</h3>
+  </div>
+  <div class="dlg__body">
+    <div class="dlg__note">
+      Персонажи (внешность, LoRA, голоса), стиль, правила мира.
+      Перед сохранением кладётся бэкап в backups/.
+    </div>
+    <textarea id="bibleText" spellcheck="false" style="height:56vh"></textarea>
+    <div class="errtext" id="bibleErr"></div>
+  </div>
+  <div class="dlg__foot">
+    <button id="bibleCancel" class="btn btn--ghost">Отмена</button>
+    <button id="bibleSave" class="btn btn--primary">Сохранить</button>
+  </div>
+</dialog>
+
+<script>
+"use strict";
+const $ = (s) => document.querySelector(s);
+let STATE = null;
+let MODULES = {};
+let SELECTED_EP = null;
+
+const ICON_OK = '<svg class="i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>';
+const ICON_ALERT = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3l9.5 17H2.5z"/><path d="M12 10v5M12 18.2v.3"/></svg>';
+
+/* ------------------------------------------------------------ утилиты */
+async function api(path, method, body) {
+  const opt = {method: method || "GET", headers: {"Content-Type": "application/json"}};
+  if (body !== undefined) opt.body = JSON.stringify(body);
+  const r = await fetch(path, opt);
+  if (!r.ok) {
+    let msg = r.status + " " + r.statusText;
+    try { msg = (await r.json()).detail || msg; } catch (e) {}
+    throw new Error(msg);
+  }
+  return r.json();
+}
+const fmtTime = (ts) => new Date(ts * 1000).toLocaleTimeString("ru-RU");
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g,
+  (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+/* ------------------------------------------------------------ опрос состояния */
+async function refresh() {
+  try {
+    STATE = await api("/api/state");
+    MODULES = {};
+    STATE.modules.forEach(m => MODULES[m.id] = m);
+    renderModules();
+    renderRunner();
+    renderEpisodes();
+    $("#nextHint").textContent = STATE.next_episode
+      ? ("следующий по библии: №" + STATE.next_episode + " (пустое поле = он)")
+      : "библия не найдена — создайте story_bible.json";
+    renderModeToggle();
+  } catch (e) {
+    $("#statusText").textContent = "пульт недоступен: " + e.message;
+  }
+}
+setInterval(refresh, 3000);
+
+/* ------------------------------------------------------------ карточки модулей */
+const STATUS_RU = {idle:"ожидает", running:"выполняется", done:"готово",
+  error:"ошибка", skipped:"пропущен", unavailable:"недоступен"};
+
+function renderModules() {
+  const grid = $("#modules");
+  const seen = new Set();
+  grid.querySelectorAll(".mod").forEach(el => seen.add(el.dataset.id));
+  for (const m of STATE.modules) {
+    if (seen.has(m.id)) { patchCard(grid.querySelector(`[data-id="${m.id}"]`), m); continue; }
+    grid.insertAdjacentHTML("beforeend", cardHTML(m));
+    wireCard(m.id);
+  }
+}
+
+function cardHTML(m) {
+  const isAgent = m.kind === "agent";
+  const canToggle = !isAgent;
+  const canTest = m.id !== "director";
+  const st = m.status === "unavailable" ? "error" : m.status;
+  return `
+  <div class="mod" data-id="${m.id}">
+    <div class="mod__head">
+      <span class="badge ${isAgent ? "badge--accent" : ""}">${isAgent ? "агент" : "модуль"}</span>
+      <span class="mod__title">${esc(m.title)}</span>
+      <span class="statuspill ${st !== "idle" ? "statuspill--" + st : ""}">
+        <span class="dot"></span><span class="lbl">${STATUS_RU[m.status] || m.status}</span>
+      </span>
+    </div>
+    ${m.engine ? `<div class="mod__engine">${esc(m.engine)}</div>` : ""}
+    <div class="mod__desc">${esc(m.description)}</div>
+    <div class="mod__avail ${m.available ? "is-ok" : "is-bad"}">
+      ${m.available ? ICON_OK : ICON_ALERT}
+      <span>${m.available ? "зависимости в порядке" : esc(m.availability_note)}</span>
+    </div>
+    <div class="mod__msg"></div>
+    <div class="mod__foot">
+      ${canToggle ? `
+      <label class="switch" title="включить/выключить в цепи режиссёра">
+        <input type="checkbox" ${m.enabled ? "checked" : ""}>
+        <span class="knob"></span>
+      </label>
+      <span class="mod__chainlabel">в цепи</span>` : `
+      <span class="mod__chainlabel mod__chainlabel--lead">ведёт прогон целиком</span>`}
+      ${canTest ? `<button class="btn btn--sm btn--ghost mod__test" style="margin-left:auto"
+        ${!m.available && !STATE.mock ? "disabled" : ""}
+        title="прогнать один этот модуль (эпизод из поля слева)">Тест</button>` : ""}
+    </div>
+  </div>`;
+}
+
+function patchCard(el, m) {
+  if (!el) return;
+  const st = m.status === "unavailable" ? "error" : m.status;
+  const pill = el.querySelector(".statuspill");
+  pill.className = "statuspill" + (st !== "idle" ? " statuspill--" + st : "");
+  pill.querySelector(".lbl").textContent = STATUS_RU[m.status] || m.status;
+  const av = el.querySelector(".mod__avail");
+  av.className = "mod__avail " + (m.available ? "is-ok" : "is-bad");
+  av.lastElementChild.textContent = m.available
+    ? "зависимости в порядке" : m.availability_note;
+  const runState = (STATE.runner.module_states || {})[m.id];
+  el.querySelector(".mod__msg").textContent =
+    (runState && runState.message) || m.last_message || "";
+  const tb = el.querySelector(".switch input");
+  if (tb) tb.checked = m.enabled;
+  const testBtn = el.querySelector("button.mod__test");
+  if (testBtn) testBtn.disabled = !m.available && !STATE.mock;
+  el.classList.toggle("is-running",
+    m.status === "running" && m.id === STATE.runner.current_module);
+}
+
+function wireCard(id) {
+  const el = document.querySelector(`.mod[data-id="${id}"]`);
+  if (!el) return;
+  el.querySelector(".switch input")?.addEventListener("change", async (e) => {
+    try {
+      await api(`/api/modules/${id}/toggle`, "POST", {enabled: e.target.checked});
+      refresh();
+    } catch (err) { alert(err.message); e.target.checked = !e.target.checked; }
+  });
+  el.querySelector("button.mod__test")?.addEventListener("click", async () => {
+    const ep = currentEpisode();
+    try {
+      const r = await api(`/api/modules/${id}/run`, "POST",
+        {episode_number: ep, args: null});
+      $("#runMessage").textContent = `${id}: ${r.message}`;
+      refresh();
+    } catch (err) { $("#runMessage").textContent = `${id}: ${err.message}`; }
+  });
+}
+
+/* ------------------------------------------------------------ прогон */
+function currentEpisode() {
+  const v = $("#epNum").value;
+  if (v) return parseInt(v, 10);
+  if (STATE && STATE.next_episode) return STATE.next_episode;
+  return SELECTED_EP;
+}
+
+$("#btnRun").addEventListener("click", async () => {
+  try {
+    const r = await api("/api/pipeline/start", "POST", {
+      episode_number: $("#epNum").value ? parseInt($("#epNum").value, 10) : null,
+      new_episode: $("#newEpisode").checked,
+    });
+    $("#runMessage").textContent = r.message;
+  } catch (err) { $("#runMessage").textContent = err.message; }
+});
+
+$("#btnStop").addEventListener("click", async () => {
+  try { await api("/api/pipeline/stop", "POST"); } catch (err) { console.warn(err); }
+  refresh();
+});
+
+function renderRunner() {
+  const r = STATE.runner;
+  const chip = $("#statusChip");
+  chip.classList.remove("conn--run", "conn--done", "conn--err");
+  let txt;
+  if (r.busy) {
+    chip.classList.add("conn--run");
+    txt = `прогон: ${r.mode === "pipeline" ? "цепь" : "модуль"}`
+      + (r.target_episode ? ` · эп. ${r.target_episode}` : "")
+      + (r.current_module ? ` · ${MODULES[r.current_module]?.title || r.current_module}` : "")
+      + (r.stop_requested ? " · останавливаю" : "");
+  } else {
+    chip.classList.add("conn--done");
+    txt = "ожидает команды";
+  }
+  $("#statusText").textContent = txt;
+  $("#btnStop").disabled = !r.busy;
+  $("#btnRun").disabled = r.busy;
+}
+
+/* ------------------------------------------------- режим: демо / боевой */
+function renderModeToggle() {
+  const b = $("#modeToggle");
+  b.hidden = false;
+  const inMock = !!STATE.mock;
+  b.classList.toggle("btn--accent", inMock);   // в демо кнопка янтарная
+  b.title = inMock
+    ? "сейчас демо-режим: движки имитируются. Нажмите — боевой режим (реальная генерация: Ollama, ComfyUI, TTS)"
+    : "сейчас боевой режим: реальная генерация. Нажмите — демо-режим (движки имитируются, без Ollama/ComfyUI/TTS)";
+  $("#modeToggleLbl").textContent = inMock ? "демо-режим" : "боевой режим";
+  b.disabled = !!STATE.runner.busy;           // на время прогона менять нельзя
+}
+
+$("#modeToggle").addEventListener("click", async () => {
+  const goMock = !STATE.mock;                  // клик = переключить
+  if (!goMock) {
+    const ok = confirm("Включить боевой режим?\n\n"
+      + "Движки перестанут имитироваться: прогон запустит реальную генерацию —\n"
+      + "Ollama (сценарии), ComfyUI (кадры LoRA и видео), TTS (озвучка).\n"
+      + "Убедитесь, что сервисы доступны, а тяжёлые зависимости установлены.");
+    if (!ok) return;
+  }
+  try {
+    const r = await api("/api/mock", "POST", { mock: goMock });
+    await refresh();
+    $("#runMessage").textContent = goMock
+      ? "режим: демо — движки имитируются"
+      : "режим: боевой — реальная генерация (Ollama/ComfyUI/TTS)";
+  } catch (e) {
+    $("#runMessage").textContent = e.message;
+  }
+});
+
+/* ------------------------------------------------------------ эпизоды */
+function renderEpisodes() {
+  const box = $("#episodes");
+  const eps = STATE.episodes || [];
+  if (!eps.length) {
+    box.innerHTML = `<div class="empty">
+      <span>episodes/ пуст — включите «новый эпизод» и запустите прогон</span>
+    </div>`;
+    return;
+  }
+  box.innerHTML = eps.map(e => `
+    <div class="row-item" data-num="${e.number}">
+      <span class="num">${e.number}</span>
+      <span class="title" title="${esc(e.title)}">${esc(e.title || "")}</span>
+      <span class="rowchips">
+        ${e.has_timing ? '<span class="chip chip--ok" title="timing.json готов"><span class="dot"></span>timing</span>' : ""}
+        ${e.has_final ? '<span class="chip chip--ok" title="финальное видео собрано"><span class="dot"></span>финал</span>' : ""}
+        ${e.has_voiced ? '<span class="chip chip--ok" title="эпизод озвучен"><span class="dot"></span>озв.</span>' : ""}
+      </span>
+    </div>`).join("") +
+    `<div class="legend">timing — тайминги · финал — видео · озв. — озвучен${
+      eps.some(e => e.total_seconds) ? " · " + eps.filter(e => e.total_seconds)
+        .map(e => `эп.${e.number}: ${e.total_seconds}с`).join(", ") : ""}</div>`;
+  box.querySelectorAll(".row-item").forEach(el => {
+    el.addEventListener("click", () => {
+      SELECTED_EP = parseInt(el.dataset.num, 10);
+      $("#epNum").value = SELECTED_EP;
+      loadEpisode(SELECTED_EP);
+    });
+  });
+}
+
+async function loadEpisode(n) {
+  try {
+    const d = await api(`/api/episodes/${n}`);
+    const t = d.timing || {};
+    $("#runMessage").textContent =
+      `эп. ${n} «${d.episode.title || ""}»: сцен ${(d.episode.scenes || []).length}` +
+      (t.total_seconds ? `, хронометраж ${t.total_seconds} c` : "");
+  } catch (err) { $("#runMessage").textContent = err.message; }
+}
+
+/* ------------------------------------------------------------ консоль */
+function appendLine(ev) {
+  const box = $("#console");
+  const ln = document.createElement("div");
+  ln.className = "ln " + ev.kind;
+  const src = ev.module ? ev.module : "система";
+  ln.innerHTML = `<span class="t">${fmtTime(ev.ts)}</span>` +
+    `<span class="src">${esc(src)}</span>` +
+    `<span class="m">${esc(ev.message)}</span>`;
+  box.appendChild(ln);
+  while (box.children.length > 500) box.removeChild(box.firstChild);
+  if ($("#autoscroll").checked) box.scrollTop = box.scrollHeight;
+}
+
+$("#btnClear").addEventListener("click", () => { $("#console").innerHTML = ""; });
+
+/* WebSocket с автопереподключением */
+function wsConnect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const ws = new WebSocket(`${proto}://${location.host}/ws`);
+  ws.onopen = () => { $("#wsState").textContent = "поток: живой"; refresh(); };
+  ws.onmessage = (m) => {
+    try { appendLine(JSON.parse(m.data)); } catch (e) {}
+    if (["status", "done", "error", "decision"].includes(JSON.parse(m.data).kind))
+      refresh();
+  };
+  ws.onclose = () => {
+    $("#wsState").textContent = "поток: переподключение…";
+    setTimeout(wsConnect, 2000);
+  };
+  ws.onerror = () => ws.close();
+}
+
+/* ------------------------------------------------------------ настройки */
+$("#btnSettings").addEventListener("click", async () => {
+  try {
+    const data = await api("/api/settings");
+    $("#settingsText").value = JSON.stringify(data, null, 2);
+    $("#settingsErr").textContent = "";
+    $("#dlgSettings").showModal();
+  } catch (err) { alert(err.message); }
+});
+$("#settingsCancel").addEventListener("click", () => $("#dlgSettings").close());
+$("#settingsSave").addEventListener("click", async () => {
+  try {
+    await api("/api/settings", "POST", {content: $("#settingsText").value});
+    $("#dlgSettings").close();
+    refresh();
+  } catch (err) { $("#settingsErr").textContent = err.message; }
+});
+
+/* ------------------------------------------------------------ библия */
+$("#btnBible").addEventListener("click", async () => {
+  try {
+    const data = await api("/api/bible");
+    $("#bibleText").value = JSON.stringify(data, null, 2);
+    $("#bibleErr").textContent = "";
+    $("#dlkBible").showModal();
+  } catch (err) { alert(err.message); }
+});
+$("#bibleCancel").addEventListener("click", () => $("#dlkBible").close());
+$("#bibleSave").addEventListener("click", async () => {
+  try {
+    await api("/api/bible", "POST", {content: $("#bibleText").value});
+    $("#dlkBible").close();
+    refresh();
+  } catch (err) { $("#bibleErr").textContent = err.message; }
+});
+
+/* ------------------------------------------------------------ старт */
+refresh();
+wsConnect();
+</script>
+</body>
+</html>

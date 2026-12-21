@@ -5,7 +5,7 @@
   "tone": "атмосферный, тревожный, медленно нарастающее напряжение, визуально поэтичный",
   "setting": "Современный Санкт-Петербург и его зеркальная версия, где всё немного смещено",
   "language": "ru",
-  "episode_format": "вертикальное видео 90-120 секунд (лимит — 2 минуты), 5-8 сцен по 10-20 секунд, суммарно 180-230 слов реплик на эпизод, финал — клиффхэнгер",
+  "episode_format": "вертикальное видео 2-3 минуты (лимит — 3 минуты), 4-10 глубоких сцен по 20-35 секунд, реплики по 15-25 слов, суммарно 250-320 слов реплик на эпизод, финал — клиффхэнгер",
   "visual_style": {
     "style_prompt_en": "photorealistic, cinematic film still, live action movie, shot on 35mm film, moody atmospheric lighting, teal and orange color grading, film grain, shallow depth of field, Saint Petersburg Russia",
     "negative_prompt_en": "cartoon, anime, animation, 3d render, illustration, drawing, painting, sketch, blurry, low quality, distorted, deformed, ugly, watermark, text, logo, worst quality, low resolution, static, motionless, morphing face, extra limbs, bad anatomy, flickering, oversaturated, cgi, video game"
