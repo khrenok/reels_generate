@@ -100,7 +100,13 @@ class BaseModule:
 ```
 python run_webapp.py            # http://127.0.0.1:8020
 python run_webapp.py --mock     # включить демо-режим и открыть
+python run_webapp.py --no-mock  # боевой режим: снять залипший демо-флаг
 ```
+
+Режим (демо/боевой) хранится в `settings.json` → `pipeline.mock` и
+переживает перезапуски: `--mock` ставит флаг, `--no-mock` снимает,
+запуск без флагов сохраняет текущее состояние. Переключение на ходу —
+кнопкой в шапке пульта (`POST /api/mock`; на время прогона — 409).
 
 Зависимости пульта: `pip install fastapi "uvicorn[standard]"` — и ВСЁ:
 torch/ollama/chatterbox не нужны до реальных прогонов.
@@ -108,6 +114,7 @@ torch/ollama/chatterbox не нужны до реальных прогонов.
 | endpoint | действие |
 |---|---|
 | `GET /api/state` | модули (статус, доступность, включённость), прогон, эпизоды |
+| `POST /api/mock` | переключить демо/боевой режим (409, если идёт прогон) |
 | `POST /api/modules/{id}/toggle` | включить/выключить модуль в цепи |
 | `POST /api/modules/{id}/run` | одиночный «Тест» модуля (эпизод по номеру) |
 | `POST /api/pipeline/start` | полный прогон цепи (режиссёр) |

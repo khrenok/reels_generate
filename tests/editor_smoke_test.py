@@ -12,9 +12,12 @@
   6. план шотов подхвачен: scene_NN_sII.mp4 на шоты;
   7. сборка финала из клипов сцен + voiced-выпуск;
   8. правка диалогов сцены через API (текст реплики меняется в epNNN.json);
-  9. media-раздача артефактов (Range-запрос mp4) и защита от выхода
+ 9. media-раздача артефактов (Range-запрос mp4) и защита от выхода
      за корень проекта (../ и соседние каталоги);
- 10. кадры-превью сцен в mock — настоящие PNG (ffmpeg), не пустые файлы.
+10. кадры-превью сцен в mock — настоящие PNG (ffmpeg), не пустые файлы;
+11. доступности стола (fps, список эпизодов);
+12. переключение демо/боевого режима (/api/mock): флаг в settings.json,
+    событие в шину, блокировка (409) на время прогона.
 
 Тест самодостаточен: поднимает FastAPI TestClient на временной папке проекта.
 """
@@ -41,7 +44,6 @@ RESULTS: list[tuple[str, str, str]] = []
 def check(name: str, cond: bool, note: str = ""):
     RESULTS.append((PASS if cond else FAIL, name, note))
     print(f"  [{PASS if cond else FAIL}] {name}" + (f" — {note}" if note else ""))
-
 
 SCRIPT = """СЦЕНА 1. МАСТЕРСКАЯ. ВЕЧЕР.
 Вера протирает антикварное зеркало, в стекле появляется трещина.
@@ -235,6 +237,41 @@ def main() -> int:
     r = c.get("/api/editor/episodes")
     check("список эпизодов редактора", r.status_code == 200 and
           any(e["number"] == num for e in r.json()))
+
+    print("== 12. переключение демо/боевого режима (api сервера) ==")
+    # /api/mock живёт в webapp.server: проверяем на отдельном TestClient,
+    # чтобы не поднимать весь пульт в этом тесте
+    from webapp.server import app as pult_app
+    from unittest.mock import patch
+    with patch("webapp.server.cfg", cfg), patch("webapp.server.runner", runner), \
+            patch("webapp.server.bus", srv_bus):
+        pc = TestClient(pult_app)
+        r = pc.get("/api/state")
+        check("GET /api/state -> 200 (режим виден)", r.status_code == 200 and
+              r.json().get("mock") is True)
+        r = pc.post("/api/mock", json={"mock": False})
+        check("POST /api/mock {mock:false} -> 200", r.status_code == 200,
+              r.text[:120])
+        check("settings.json: pipeline.mock=false (боевой)",
+              cfg.mock is False and
+              json.loads((tmp / "settings.json").read_text())["pipeline"]["mock"]
+              is False)
+        r = pc.post("/api/mock", json={"mock": True})
+        check("POST /api/mock {mock:true} -> возврат в демо",
+              r.status_code == 200 and r.json().get("mock") is True)
+        check("событие о смене режима улетело в шину",
+              any("режим работы" in str(e.get("message", ""))
+                  for e in srv_bus.tail(20)))
+        # во время прогона менять режим нельзя
+        ok, msg = runner.run_module("script", episode_number=num)
+        if ok:
+            r = pc.post("/api/mock", json={"mock": False})
+            check("переключение во время прогона -> 409", r.status_code == 409,
+                  f"{r.status_code}")
+            _wait_runner(runner, note="блокировка смены режима")
+        else:
+            check("переключение во время прогона -> 409 (прогон не стартовал)",
+                  False, msg)
 
     failed = [x for x in RESULTS if x[0] == FAIL]
     print(f"\nИтог: {len(RESULTS) - len(failed)}/{len(RESULTS)} проверок прошло")
