@@ -17,6 +17,9 @@ from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# дефолт, если в settings.json нет ни models.*, ни paths.model
+DEFAULT_LLM_MODEL = "t-tech/T-pro-it-2.1:q4_K_M"
+
 DEFAULT_SETTINGS: dict[str, Any] = {
     "pipeline": {
         # жёсткий потолок серии, сек (синхронен timing_core.EPISODE_MAX_SECONDS / start.ps1)
@@ -34,9 +37,20 @@ DEFAULT_SETTINGS: dict[str, Any] = {
     "paths": {
         "comfy_url": "http://127.0.0.1:8188",
         "ollama_url": "http://127.0.0.1:11434",
+        # модель по умолчанию для ВСЕХ LLM-контуров; перекрывается models.*.
+        # здесь же живёт выбор модели видео-модели (generate_video.py берёт её
+        # из workflow-файла, поэтому model в paths — только про LLM)
         "model": "t-tech/T-pro-it-2.1:q4_K_M",
         "workflow": "workflow_api.json",
         "image_workflow": "image_workflow_api.json",
+    },
+    # выбор модели для LLM-контуров из пульта, чтобы не лазить в скрипты:
+    #   script  — контур 1 (generate_episode.py): сценарий эпизода
+    #   dialogue — контур реплик (polish/shorten)
+    # пустая строка/None = наследовать paths.model
+    "models": {
+        "script": "",
+        "dialogue": "",
     },
     "modules": {
         "script":   {"enabled": True,  "args": {"episodes": 1}},
@@ -93,6 +107,34 @@ class PipelineConfig:
     @property
     def mock(self) -> bool:
         return bool(self.pipeline.get("mock", False))
+
+    # --- модели LLM (контур сценария и контур реплик) ---
+
+    def llm_model(self, contour: str) -> str:
+        """Модель для контура ('script' | 'dialogue').
+
+        Приоритет: models.<contour> (выбор из пульта) -> paths.model.
+        Пустая строка в models.<contour> = «наследует paths.model».
+        """
+        if contour not in DEFAULT_SETTINGS["models"]:
+            raise ValueError(f"неизвестный LLM-контур: {contour} (script|dialogue)")
+        chosen = str(self.data.get("models", {}).get(contour, "") or "").strip()
+        if chosen:
+            return chosen
+        return str(self.paths.get("model", DEFAULT_LLM_MODEL) or
+                   DEFAULT_LLM_MODEL).strip()
+
+    def set_llm_model(self, contour: str, model: str) -> None:
+        """Записать выбор модели контура в settings.json ('' = наследовать)."""
+        if contour not in DEFAULT_SETTINGS["models"]:
+            raise ValueError(f"неизвестный LLM-контур: {contour} (script|dialogue)")
+        models = self.data.setdefault("models", {})
+        models[contour] = str(model or "").strip()
+        self.save()
+
+    def llm_overridden(self, contour: str) -> bool:
+        """Выбран ли для контура своя модель (не наследование paths.model)."""
+        return bool(str(self.data.get("models", {}).get(contour, "") or "").strip())
 
     def save(self):
         self.path.write_text(

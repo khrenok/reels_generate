@@ -150,6 +150,11 @@ class PipelineRunner:
 
         mod._stop_event = self._stop
         started = time.time()
+        # детальный лог вызова: модуль, эпизод, аргументы (что реально уходит)
+        kwargs_s = ", ".join(f"{k}={v!r}" for k, v in kwargs.items()) or "—"
+        self.bus.log("runner",
+                     f"вызов модуля {module_id}: эпизод {ctx.episode_number}, "
+                     f"аргументы: {kwargs_s}")
         try:
             res = mod.run(ctx, **kwargs)
         except Exception as e:
@@ -165,6 +170,11 @@ class PipelineRunner:
         kind = "status" if res.ok else "error"
         self.bus.emit(kind, module_id,
                       f"статус: {res.status.value}; {res.message}")
+        # детальный лог результата: сколько работал и что вышло
+        self.bus.log("runner",
+                     f"модуль {module_id}: завершён за {st['seconds']} c "
+                     f"({res.status.value}, артефакты: "
+                     f"{', '.join(res.artifacts) or 'нет'})")
         return res
 
     # ------------------------------------------------------------- сервисное

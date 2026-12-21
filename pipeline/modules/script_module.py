@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from ..config import ModuleContext, next_episode_number
@@ -33,15 +34,25 @@ class ScriptModule(BaseModule):
     def run(self, ctx: ModuleContext, episodes: int = 1,
             model: str | None = None, plan_season: int | None = None) -> ModuleResult:
         args = ["--episodes", str(int(episodes))]
-        if model:
-            args += ["--model", str(model)]
         if plan_season:
             args += ["--plan-season", str(int(plan_season))]
+
+        # модель контура: явный аргумент -> models.script (пульт) -> paths.model
+        chosen = str(model or "").strip() or self.cfg.llm_model("script")
+        if chosen:
+            args += ["--model", chosen]
+        # детальный лог вызова: что и с какими параметрами уходит в движок
+        self._log(f"вызов движка: {self.engine} " +
+                  " ".join(args) +
+                  f" (python: {sys.executable})")
+        self._decision(f"модель сценария: {chosen}"
+                       + ("" if self.is_mock() else " (Ollama, structured output)"))
 
         code = self._run_py(
             ctx, self.engine, args,
             mock_lines=[
                 "[mock] генерирую эпизод по story_bible...",
+                f"[mock] модель сценария: {chosen}",
                 "[mock] валидатор: проблем нет",
                 "[mock] story_bible обновлён",
             ],

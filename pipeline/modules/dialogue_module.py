@@ -60,6 +60,14 @@ class DialogueModule(BaseModule):
             return ModuleResult(False, ModuleStatus.ERROR,
                                 f"нет файла эпизода: {ctx.episode_path.name}")
 
+        # модель контура резолвится ДО мока: решение «какой моделью будем
+        # править» видно в консоли и в демо-режиме (в моке контур не зовёт LLM)
+        model = str(model or "").strip() or self.cfg.llm_model("dialogue")
+        n_scenes = len([s for s in ctx.episode_data()["scenes"]
+                        if not scenes or s["scene_number"] in scenes]) \
+            if ctx.episode_path.exists() else 0
+        self._decision(f"модель реплик: {model} ({n_scenes} сцен на контур)")
+
         if self.is_mock():
             return self._mock(ctx, mode)
 
@@ -72,7 +80,6 @@ class DialogueModule(BaseModule):
 
         ep_dict = ctx.episode_data()
         bible = json.loads(ctx.bible_path.read_text(encoding="utf-8"))
-        model = model or self.cfg.paths.get("model", "t-tech/T-pro-it-2.1:q4_K_M")
 
         # бюджет слов на эпизод в режиме shorten
         budget_words = None
@@ -121,6 +128,12 @@ class DialogueModule(BaseModule):
             scene_budget = max(12, budget_words // n_scenes)
         sys_prompt = self._system_prompt(mode, scene_budget)
         user_prompt = self._user_prompt(scene, bible, bible_context(bible), mode)
+        # детальный лог вызова LLM: модель, режим, размеры промптов — видно
+        # в консоли пульта, что именно вызывается и с чем
+        self._log(f"сцена {scene['scene_number']}: LLM-вызов {model} "
+                  f"(mode={mode}, system {len(sys_prompt)} симв., "
+                  f"user {len(user_prompt)} симв., temperature=0.85, "
+                  f"schema={schema.__name__})")
         feedback = ""
         for attempt in (1, 2):
             try:
@@ -131,8 +144,13 @@ class DialogueModule(BaseModule):
                 return None, f"модель не ответила ({e})"
             problems = self._validate(sd.dialogue, scene, bible)
             if not problems:
+                if attempt > 1:
+                    self._log(f"сцена {scene['scene_number']}: со второй "
+                              f"попытки валидация прошла")
                 return [d.model_dump() for d in sd.dialogue], "валидация ок"
             feedback = "; ".join(problems)
+            self._log(f"сцена {scene['scene_number']}: валидатор вернул "
+                      f"реплики на доработку ({attempt}/2): {feedback[:100]}")
         return None, f"провалидировать не удалось ({feedback[:120]})"
 
     def _system_prompt(self, mode: str, scene_budget: int | None) -> str:

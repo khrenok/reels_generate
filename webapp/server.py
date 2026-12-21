@@ -97,6 +97,24 @@ class MockToggle(BaseModel):
     mock: bool
 
 
+class ModelChoice(BaseModel):
+    """POST /api/models — выбор модели LLM-контура из пульта.
+
+    contour: script | dialogue; model: имя модели Ollama ('' = наследовать
+    paths.model). ollama_url для спелчека по списку установленных.
+    """
+
+    contour: str
+    model: str
+    ollama_url: str | None = None
+
+
+class ModelChoiceBatch(BaseModel):
+    """Пульт шлёт оба контура одним запросом — обрабатываем атомарно."""
+
+    choices: list[ModelChoice]
+
+
 class SettingsReplace(BaseModel):
     content: str
 
@@ -129,6 +147,7 @@ def api_state():
         "modules": mods,
         "pipeline": cfg.pipeline,
         "paths": cfg.paths,
+        "models": cfg.data.get("models", {}),
         "mock": cfg.mock,
         "episodes": list_episodes(cfg.root()),
         "next_episode": _safe_next_episode(),
@@ -193,6 +212,75 @@ def api_mock_toggle(body: MockToggle):
     mode_ru = "демо (движки имитируются)" if body.mock else "боевой (реальная генерация)"
     bus.emit("status", "runner", f"режим работы: {mode_ru}")
     return {"ok": True, "mock": cfg.mock}
+
+
+# ------------------------------------------------------- модели LLM
+
+def _ollama_list(ollama_url: str) -> list[dict]:
+    """Установленные модели Ollama (GET /api/tags). Никаких таймаутов в минуту."""
+    import urllib.request
+    import urllib.error
+    url = (ollama_url or str(cfg.paths.get("ollama_url", "")) or
+           "http://127.0.0.1:11434").rstrip("/") + "/api/tags"
+    try:
+        with urllib.request.urlopen(url, timeout=2) as r:
+            data = json.loads(r.read().decode("utf-8"))
+        return data.get("models", []) or []
+    except Exception:
+        return []          # Ollama не поднят — это норма для пульта без движков
+
+
+@app.get("/api/models")
+def api_models_list():
+    """Текущий выбор моделей LLM-контуров + список установленных в Ollama."""
+    models = _ollama_list("")
+    return {
+        "models": {
+            "script": {
+                "chosen": cfg.llm_model("script"),
+                "overridden": cfg.llm_overridden("script"),
+            },
+            "dialogue": {
+                "chosen": cfg.llm_model("dialogue"),
+                "overridden": cfg.llm_overridden("dialogue"),
+            },
+        },
+        "overridden_script": cfg.llm_overridden("script"),
+        "overridden_dialogue": cfg.llm_overridden("dialogue"),
+        "default": str(cfg.paths.get("model", "") or ""),
+        "ollama_url": str(cfg.paths.get("ollama_url", "") or ""),
+        "installed": [m.get("name", "") for m in models],
+        "ollama_up": bool(models),
+    }
+
+
+@app.post("/api/models")
+def api_models_set(body: ModelChoiceBatch):
+    """Сохранить выбор моделей контуров (script|dialogue) в settings.json.
+
+    Блокируется на время прогона — как и смена режима: движки читают
+    модель при старте, менять её под работающим контуром нельзя.
+    """
+    if runner.busy():
+        raise HTTPException(409, "прогон идёт — сначала остановите его")
+    for ch in body.choices:
+        if ch.contour not in ("script", "dialogue"):
+            raise HTTPException(400,
+                                f"неизвестный контур: {ch.contour} (script|dialogue)")
+        chosen = str(ch.model or "").strip()
+        if chosen and ch.ollama_url:
+            # не даём сохранить модель, которой нет на сервере (список Ollama)
+            names = [m.get("name", "") for m in _ollama_list(ch.ollama_url)]
+            if names and chosen not in names:
+                raise HTTPException(
+                    400, f"модели «{chosen}» нет в Ollama: {', '.join(names[:12])}")
+    for ch in body.choices:
+        cfg.set_llm_model(ch.contour, str(ch.model or "").strip())
+    bus.emit("status", "runner",
+             "модели LLM: " + "; ".join(
+                 f"{ch.contour}=" + (str(ch.model or "").strip() or "наследует")
+                 for ch in body.choices))
+    return {"ok": True, **api_models_list()}
 
 
 @app.get("/api/settings")
