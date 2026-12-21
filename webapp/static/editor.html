@@ -4,233 +4,298 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Монтажный редактор — reels_generate</title>
+<link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1" y="2.5" width="22" height="19" rx="3" fill="%230a0c10" stroke="%23f2b544" stroke-width="1.6"/><path d="M6.5 2.5v19M17.5 2.5v19M1 8.5h5.5M1 15.5h5.5M17.5 8.5h5.5M17.5 15.5h5.5" stroke="%23f2b544" stroke-width="1.6"/></svg>'>
+<link rel="stylesheet" href="/static/app.css">
 <style>
-:root{
-  --bg:#0e1116; --panel:#161b22; --panel2:#1b222b; --line:#263040;
-  --text:#d6dde6; --dim:#8a94a3; --accent:#f2b544; --accent2:#4fb3ff;
-  --ok:#3fbf6f; --err:#ff5c5c; --warn:#e0a23c; --run:#4fb3ff;
+/* ---------- монтажный стол (таймлайн) ---------- */
+.timeline-wrap{position:relative}
+.timeline-wrap::before,.timeline-wrap::after{
+  content:"";position:absolute;top:0;bottom:12px;width:14px;z-index:1;
+  pointer-events:none}
+.timeline-wrap::before{left:0;background:linear-gradient(90deg,var(--bg-1),transparent)}
+.timeline-wrap::after{right:0;background:linear-gradient(270deg,var(--bg-1),transparent)}
+.timeline{
+  display:flex;gap:10px;overflow-x:auto;padding:4px 2px 12px;
+  scroll-snap-type:x proximity;
+  justify-content:safe center;   /* мало сцен — стол по центру, много — скролл */
 }
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--text);
-  font:14px/1.45 "Segoe UI",Roboto,"PT Sans",Arial,sans-serif}
-a{color:var(--accent2)}
-button{font:inherit;border:1px solid var(--line);border-radius:8px;
-  background:var(--panel2);color:var(--text);padding:7px 14px;cursor:pointer}
-button:hover{border-color:var(--accent2)}
-button:disabled{opacity:.45;cursor:not-allowed}
-button.primary{background:#2c3542;border-color:var(--accent);color:#ffe9c2}
-button.danger{border-color:#6b2f2f;color:#ffb3b3}
-button.small{padding:4px 10px;font-size:12px}
-input,select,textarea{font:inherit;background:var(--panel2);border:1px solid var(--line);
-  border-radius:8px;color:var(--text);padding:7px 10px;width:100%}
-textarea{resize:vertical}
-
-#topbar{display:flex;align-items:center;gap:14px;padding:10px 18px;
-  background:var(--panel);border-bottom:1px solid var(--line);
-  position:sticky;top:0;z-index:6}
-#topbar h1{font-size:17px;margin:0;font-weight:600}
-#topbar .sub{color:var(--dim);font-size:12px}
-#topbar a.back{margin-left:auto;color:var(--accent2);font-size:13px;text-decoration:none}
-#statusChip{display:flex;align-items:center;gap:8px;font-size:13px}
-#statusChip .dot{width:10px;height:10px;border-radius:50%;background:var(--dim)}
-#statusChip.run .dot{background:var(--run);box-shadow:0 0 8px var(--run);animation:pulse 1.2s infinite}
-@keyframes pulse{50%{opacity:.4}}
-
-#layout{display:grid;grid-template-columns:230px 1fr;gap:14px;padding:14px 18px;
-  max-width:1500px;margin:0 auto;min-width:0}
-#layout>aside,#layout>main{min-width:0}
-@media(max-width:1000px){#layout{grid-template-columns:1fr}}
-
-.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;
-  padding:14px 16px;margin-bottom:14px}
-.card h2{font-size:13px;margin:0 0 10px;color:var(--dim);
-  text-transform:uppercase;letter-spacing:.08em;font-weight:600}
-.hint{font-size:12px;color:var(--dim);line-height:1.5}
-
-/* эпизоды */
-.ep{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:8px;
-  cursor:pointer;font-size:13px}
-.ep:hover{background:var(--panel2)}
-.ep.active{background:#20303f;outline:1px solid var(--accent2)}
-.ep .num{font-weight:700;min-width:30px}
-.ep .title{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--dim)}
-
-/* монтажный стол */
-#timeline{display:flex;gap:6px;overflow-x:auto;padding:10px 4px 14px;
-  background:#0a0d12;border:1px solid var(--line);border-radius:12px}
-.tl-scene{flex:none;width:180px;border:1px solid var(--line);border-radius:10px;
-  background:var(--panel);cursor:pointer;overflow:hidden;transition:border-color .15s}
-.tl-scene:hover{border-color:var(--accent2)}
-.tl-scene.active{border-color:var(--accent);outline:1px solid var(--accent)}
-.tl-scene .thumb{width:100%;aspect-ratio:9/16;display:flex;align-items:center;
-  justify-content:center;background:#101820;color:var(--dim);font-size:11px;
-  position:relative}
+.tl-scene{
+  flex:1 0 198px;max-width:280px;scroll-snap-align:start;
+  border:1px solid var(--line-1);border-radius:var(--r-md);
+  background:var(--bg-2);cursor:pointer;overflow:hidden;
+  transition:border-color var(--tr),transform var(--tr),box-shadow var(--tr);
+}
+.tl-scene:hover{border-color:var(--line-2);transform:translateY(-2px)}
+.tl-scene.is-active{
+  border-color:rgba(242,181,68,.75);
+  box-shadow:0 0 0 1px rgba(242,181,68,.4),var(--shadow-2);
+}
+.tl-scene .thumb{position:relative;aspect-ratio:9/16;background:var(--bg-inset);
+  display:flex;align-items:center;justify-content:center;color:var(--text-3);font-size:11px}
 .tl-scene .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.tl-scene .thumb .dur{position:absolute;bottom:4px;right:4px;background:rgba(0,0,0,.72);
-  color:#fff;font-size:10px;padding:1px 6px;border-radius:6px}
-.tl-scene .meta{padding:6px 8px;font-size:11px;color:var(--dim)}
-.tl-scene .meta .loc{color:var(--text);font-weight:600;font-size:12px;
+.tl-scene .scnum{
+  position:absolute;top:6px;left:6px;z-index:2;
+  font:700 11px/1 var(--font-mono);padding:3px 7px;border-radius:6px;
+  background:rgba(5,8,12,.72);color:#eef2f8;
+}
+.tl-scene.is-active .scnum{background:var(--accent);color:#201503}
+.tl-scene .dur{
+  position:absolute;bottom:6px;right:6px;z-index:2;
+  font:500 10.5px/1 var(--font-mono);padding:3px 6px;border-radius:6px;
+  background:rgba(5,8,12,.72);color:#e7ecf4;
+}
+.tl-scene .meta{padding:8px 10px 10px}
+.tl-scene .loc{font:600 13px/1.25 var(--font-sans);color:var(--text-1);
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.tl-scene .meta .row{display:flex;gap:6px;margin-top:2px}
-.chip{font-size:10px;padding:1px 6px;border-radius:6px;border:1px solid var(--line);color:var(--dim)}
-.chip.on{color:var(--ok);border-color:var(--ok)}
+.tl-scene .sub{display:flex;gap:6px;margin-top:3px;font-size:11.5px;color:var(--text-3);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tl-scene .chips{display:flex;gap:5px;margin-top:7px;flex-wrap:wrap}
 
-/* инспектор сцены */
-#inspector .scene-head{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap}
-#inspector .scene-head .loc{font-size:16px;font-weight:700}
-#inspector .scene-head .n{color:var(--dim);font-size:12px}
-#preview{width:100%;max-width:360px;aspect-ratio:9/16;background:#000;border-radius:10px;
-  display:block;margin:0 auto 10px}
-.preview-box{position:relative}
-.preview-box .overlay{position:absolute;left:10px;bottom:46px;max-width:calc(100% - 20px);
-  background:rgba(8,12,20,.8);color:#fff;font-size:12px;padding:3px 10px;
-  border-radius:8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.preview-box .overlay:empty{display:none}
-.shotbar{display:flex;gap:3px;margin-top:8px}
+/* ---------- инспектор сцены ---------- */
+.insp-head{margin-bottom:var(--sp-3)}
+.insp-head .insp-loc{font:600 16px/1.3 var(--font-sans)}
+.insp-head .insp-meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+
+.player{position:relative;max-width:380px;margin:0 auto}
+.player video,#preview{
+  width:100%;aspect-ratio:9/16;background:#000;border-radius:var(--r-lg);
+  display:block;border:1px solid var(--line-1);
+}
+.player .no-clip{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
+  color:var(--text-3);font-size:12px;text-align:center;padding:12px;
+  background:var(--bg-inset);border:1px dashed var(--line-2);border-radius:var(--r-lg);
+  aspect-ratio:9/16;
+}
+.player .no-clip svg.i{width:26px;height:26px}
+.player .overlay{
+  position:absolute;left:10px;bottom:56px;max-width:calc(100% - 20px);
+  background:rgba(8,12,20,.82);color:#fff;font:500 12px/1.4 var(--font-sans);
+  padding:4px 11px;border-radius:8px;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.player .overlay:empty{display:none}
+.shotbar{display:flex;gap:3px;max-width:380px;margin:10px auto 0}
 .shotbar:empty{display:none}
-.shotbar i{height:5px;border-radius:3px;background:var(--line);flex-grow:1}
-.shotbar i.done{background:#2c3a4d}
-.shotbar i.cur{background:var(--accent2)}
-.fld{margin:10px 0}
-.fld label{display:block;font-size:12px;color:var(--dim);margin-bottom:4px}
-#dialogueEditor .dlg-line{display:grid;grid-template-columns:110px 1fr auto auto;
-  gap:6px;margin-bottom:6px;align-items:start}
-#dialogueEditor select{padding:4px 6px;font-size:12px}
-#dialogueEditor input.who{padding:4px 8px;font-size:12px}
-#dialogueEditor textarea{min-height:44px;font-size:13px;line-height:1.35}
-.dlg-line.head{display:grid;grid-template-columns:110px 1fr auto auto;gap:6px;
-  color:var(--dim);font-size:11px;text-transform:uppercase;letter-spacing:.06em}
-#dialogueEditor .emo{display:flex;gap:4px}
-#shotsEditor .shot{display:grid;grid-template-columns:26px 1fr 90px 110px auto;
-  gap:6px;align-items:center;margin-bottom:6px;font-size:12px;min-width:0}
-#shotsEditor .shot input{min-width:0;max-width:100%}
-#shotsEditor .shot .idx{color:var(--dim)}
-#shotsEditor select,#shotsEditor input{padding:4px 6px;font-size:12px}
-#shotsEditor .kindsel{display:flex;gap:4px;align-items:center}
-#shotsNote{font-size:11px;color:var(--warn);margin-top:6px;min-height:14px}
-.warnbox{font-size:12px;color:var(--warn);border:1px solid var(--warn);
-  border-radius:8px;padding:6px 10px;margin:8px 0;white-space:pre-wrap}
-.okbox{font-size:12px;color:var(--ok);border:1px solid var(--ok);
-  border-radius:8px;padding:6px 10px;margin:8px 0;white-space:pre-wrap}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.shotbar i{height:6px;border-radius:3px;background:var(--line-2);flex-grow:1;min-width:8px;
+  transition:background .12s}
+.shotbar i.done{background:rgba(242,181,68,.38)}
+.shotbar i.cur{background:var(--accent);box-shadow:0 0 6px rgba(242,181,68,.55)}
 
-/* импорт */
-#importText{height:260px;font:12px/1.5 Consolas,monospace}
-dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);
-  border-radius:14px;padding:18px;width:min(880px,94vw);top:6vh}
-dialog::backdrop{background:rgba(4,7,12,.72)}
-dialog h3{margin:0 0 10px}
-dialog .row{display:flex;gap:10px;margin-top:10px;justify-content:flex-end}
-.dlgerr{color:var(--err);font-size:12px;min-height:16px;margin-top:6px;white-space:pre-wrap}
+/* поля сцены */
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:0 12px}
+@media(max-width:640px){.grid-2{grid-template-columns:1fr}}
 
-/* консоль редактора */
-#editorConsole{height:170px;overflow-y:auto;background:#0a0d12;
-  border:1px solid var(--line);border-radius:10px;padding:8px 10px;
-  font:11px/1.45 Consolas,monospace}
-#consoleTools{display:flex;gap:10px;align-items:center;font-size:12px;
-  color:var(--dim);margin-bottom:6px}
-.ln{display:flex;gap:8px;white-space:pre-wrap;word-break:break-word}
-.ln .t{color:#4b5563;flex:none}
-.ln .src{color:var(--accent2);flex:none;min-width:70px;text-align:right}
-.ln.log .src{color:#6b7686}
-.ln.decision .m{color:var(--accent);font-weight:600}
-.ln.error .m{color:var(--err)}
-.ln.done .m,.ln.status .m{color:var(--accent2)}
-.toast{position:fixed;right:18px;bottom:18px;background:var(--panel);
-  border:1px solid var(--accent);border-radius:10px;padding:10px 16px;
-  font-size:13px;z-index:20;display:none;max-width:420px}
-#finalVideo{width:100%;max-width:360px;aspect-ratio:9/16;background:#000;border-radius:10px}
-#finalMeta{flex:1;font-size:12px;color:var(--dim)}
+/* ---------- редактор реплик ---------- */
+#dialogueEditor .dlg-line{
+  display:grid;grid-template-columns:30px minmax(90px,150px) 1fr 122px 30px;
+  gap:8px;align-items:start;
+  border:1px solid var(--line-1);border-radius:var(--r-md);
+  background:var(--bg-2);padding:9px;margin-bottom:8px;
+}
+.dlg-line .ava{
+  width:30px;height:30px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  font:700 13px/1 var(--font-sans);color:var(--text-2);
+  background:var(--bg-3);border:1px solid var(--line-2);
+  margin-top:1px;user-select:none;
+}
+.dlg-line input.who{padding:6px 9px;font-size:12.5px}
+.dlg-line textarea{min-height:56px;font-size:13px}
+.dlg-line select.emo{padding:6px 26px 6px 9px;font-size:12px}
+.dlg-line .del{margin-top:2px}
 
-/* мобильная верстка: грид-строки реплик/шотов складываются в 2 колонки */
+/* ---------- редактор шотов ---------- */
+#shotsEditor .shot{
+  display:grid;grid-template-columns:22px minmax(150px,auto) 84px minmax(110px,1fr) 30px;
+  gap:8px;align-items:center;
+  border:1px solid var(--line-1);border-radius:var(--r-md);
+  background:var(--bg-2);padding:7px 9px;margin-bottom:8px;
+}
+.shot .idx{font:700 12px/1 var(--font-mono);color:var(--text-3);text-align:center}
+.kind-pills{display:flex;gap:4px;flex-wrap:wrap}
+.kind-pill{position:relative;display:inline-flex;cursor:pointer}
+.kind-pill input{position:absolute;opacity:0;pointer-events:none}
+.kind-pill span{
+  display:inline-flex;padding:4px 9px;border-radius:var(--r-pill);
+  font:500 11.5px/1 var(--font-sans);color:#c9d2e0;
+  background:var(--bg-3);border:1px solid var(--line-2);
+  transition:color var(--tr),background var(--tr),border-color var(--tr);
+}
+.kind-pill:hover span{border-color:#3a4250;color:var(--text-1)}
+.kind-pill input:checked + span{
+  color:var(--accent);background:var(--accent-soft);
+  border-color:rgba(242,181,68,.5);
+}
+.kind-pill input:focus-visible + span{outline:2px solid var(--focus-ring);outline-offset:1px}
+.shot input.fr{text-align:center;padding:6px 4px}
+.shot input.subj{padding:6px 9px;font-size:12.5px;max-width:280px}
+#shotsNote{font-size:11.5px;color:var(--warn);margin-top:6px;min-height:15px;white-space:pre-wrap}
+
+/* ---------- импорт ---------- */
+#importText{height:290px;font:12.5px/1.55 var(--font-mono)}
+.imp-opts{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.imp-opts .fld{margin:0}
+.imp-opts input[type=number]{width:180px}
+.check{
+  display:inline-flex;gap:8px;align-items:center;cursor:pointer;
+  font-size:12.5px;color:var(--text-2);
+}
+
+/* ---------- мобильная верстка ---------- */
 @media(max-width:640px){
-  #topbar{flex-wrap:wrap}
-  #dialogueEditor .dlg-line{grid-template-columns:1fr 1fr}
-  #dialogueEditor .dlg-line textarea{grid-column:1 / -1}
-  #shotsEditor .shot{grid-template-columns:22px 1fr 70px}
-  #shotsEditor .shot .subj{grid-column:1 / -1}
-  #shotsEditor .shot .kindsel{grid-column:1 / -1}
-  #shotsEditor .shot input{max-width:100%}
+  #dialogueEditor .dlg-line{
+    grid-template-columns:30px 1fr 30px;
+    grid-template-areas:"a who del" "emo emo emo" "txt txt txt";
+  }
+  .dlg-line .ava{grid-area:a}
+  .dlg-line input.who{grid-area:who}
+  .dlg-line select.emo{grid-area:emo}
+  .dlg-line textarea{grid-area:txt}
+  .dlg-line .del{grid-area:del}
+  #shotsEditor .shot{display:flex;flex-wrap:wrap;gap:6px}
+  .shot .idx{flex:none}
+  .shot input.fr{flex:0 0 84px}
+  .shot input.subj{flex:1 1 140px}
+  .actions--foot{flex-direction:column;align-items:stretch}
+  .actions--foot .divide{display:none}
 }
 </style>
 </head>
 <body>
 
-<div id="topbar">
-  <div>
-    <h1>Монтажный редактор</h1>
-    <div class="sub">импорт сценария → сцены → шоты → перегенерация посценно → сборка</div>
+<header class="appbar">
+  <div class="appbar__brand">
+    <span class="appbar__logo" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+    </span>
+    <div>
+      <div class="appbar__title">Монтажный редактор</div>
+      <div class="appbar__sub">импорт сценария → сцены → шоты → посценная правка → сборка</div>
+    </div>
   </div>
-  <div id="statusChip"><span class="dot"></span><span id="statusText">подключение…</span></div>
-  <button id="btnImport" class="primary">Импорт сценария</button>
-  <a class="back" href="/">← пульт пайплайна</a>
-</div>
+  <div id="statusChip" class="conn"><span class="dot"></span><span id="statusText">подключение…</span></div>
+  <div class="appbar__spacer"></div>
+  <button id="btnImport" class="btn btn--primary">
+    <svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v5M9.5 14.5h5"/></svg>
+    Импорт сценария
+  </button>
+  <a class="btn btn--ghost" href="/">
+    <svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
+    Пульт пайплайна
+  </a>
+</header>
 
-<div id="layout">
+<div class="shell">
   <aside>
-    <div class="card">
-      <h2>Эпизоды</h2>
-      <div id="episodes"><div class="hint">загрузка…</div></div>
-    </div>
-    <div class="card">
-      <h2>Выпуск эпизода</h2>
-      <div id="finalMeta" class="hint"></div>
-      <video id="finalVideo" controls playsinline style="display:none"></video>
-      <div class="actions">
-        <button id="btnAssemble" class="primary" style="flex:1">Собрать ролик</button>
-        <a id="btnDownload" style="display:none" class="hint" download>скачать</a>
+    <section class="panel">
+      <div class="panel__head"><h2>Эпизоды</h2></div>
+      <div class="panel__body" id="episodes">
+        <div class="empty">
+          <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+          загрузка…
+        </div>
       </div>
-    </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head"><h2>Выпуск эпизода</h2></div>
+      <div class="panel__body">
+        <video id="finalVideo" controls playsinline hidden
+               style="width:100%;border-radius:var(--r-md);border:1px solid var(--line-1);background:#000"></video>
+        <div id="finalMeta" class="hint" style="margin:10px 0"></div>
+        <div class="actions" style="flex-direction:column;align-items:stretch">
+          <button id="btnAssemble" class="btn btn--primary btn--block">
+            <svg class="i" viewBox="0 0 24 24"><path d="M20.2 6 16.8 9.4"/><path d="M13 7.5l3.4-3.4"/><path d="M20.2 6a2 2 0 0 1 .8 3.5L20 10.5"/><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M9 15h6"/></svg>
+            <span class="lbl">Собрать ролик</span>
+          </button>
+          <a id="btnDownload" class="btn btn--ghost btn--block" hidden download>
+            <svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M6 11l6 6 6-6M4 21h16"/></svg>
+            Скачать
+          </a>
+        </div>
+      </div>
+    </section>
   </aside>
 
   <main>
-    <div class="card">
-      <h2>Монтажный стол — сцены эпизода</h2>
-      <div class="hint" id="timelineHint">выберите эпизод слева или импортируйте сценарий</div>
-      <div id="timeline"></div>
-    </div>
-
-    <div class="card" id="inspector" style="display:none">
-      <h2>Инспектор сцены</h2>
-      <div id="inspectorBody"></div>
-    </div>
-
-    <div class="card">
-      <h2>Живой лог пайплайна</h2>
-      <div id="consoleTools">
-        <label><input type="checkbox" id="autoscroll" checked> автоскролл</label>
-        <button class="small" id="btnClearLog">очистить</button>
-        <span id="editorState" style="margin-left:auto"></span>
+    <section class="panel">
+      <div class="panel__head">
+        <h2>Монтажный стол</h2>
+        <span class="panel__meta" id="timelineHint">выберите эпизод слева или импортируйте сценарий</span>
       </div>
-      <div id="editorConsole"></div>
-    </div>
+      <div class="panel__body">
+        <div class="timeline-wrap">
+          <div id="timeline" class="timeline"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel" id="inspector" hidden>
+      <div class="panel__head">
+        <h2>Инспектор сцены</h2>
+      </div>
+      <div class="panel__body" id="inspectorBody"></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head">
+        <h2>Живой лог пайплайна</h2>
+        <span class="panel__meta" id="editorState"></span>
+      </div>
+      <div class="panel__body">
+        <div class="console-tools">
+          <label><input type="checkbox" id="autoscroll" checked> автоскролл</label>
+          <button class="btn btn--sm btn--ghost" id="btnClearLog">очистить</button>
+        </div>
+        <div id="editorConsole" class="console"></div>
+      </div>
+    </section>
   </main>
 </div>
 
 <dialog id="dlgImport">
-  <h3>Импорт сценария</h3>
-  <div class="hint" style="margin-bottom:8px">
-    Формат: заголовки сцен «СЦЕНА 1. ЛОКАЦИЯ. ВРЕМЯ» (или «1 ИНТ. МАСТЕРСКАЯ - НОЧЬ»,
-    «### Сцена 3»), реплики «ИМЯ (эмоция): текст». Можно вставить готовый JSON эпизода.
-    Сцены разбиваются автоматически и попадают в монтажный стол.
+  <div class="dlg__head">
+    <svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v5M9.5 14.5h5"/></svg>
+    <h3>Импорт сценария</h3>
   </div>
-  <input id="importTitle" placeholder="Название эпизода (необязательно)">
-  <textarea id="importText" spellcheck="false" placeholder="СЦЕНА 1. МАСТЕРСКАЯ. ВЕЧЕР.&#10;Вера у зеркала.&#10;&#10;ВЕРА (тревожно): Я три недели реставрировала это зеркало..."></textarea>
-  <div style="display:flex;gap:10px;align-items:center;margin-top:8px;flex-wrap:wrap">
-    <input id="importNum" type="number" min="1" step="1" style="width:190px"
-      placeholder="№ эпизода (пусто — следующий)">
-    <label style="display:flex;gap:6px;align-items:center;font-size:13px;color:var(--dim)">
-      <input id="importOverwrite" type="checkbox"> перезаписать, если эпизод уже есть
-    </label>
+  <div class="dlg__body">
+    <div class="dlg__note">
+      Заголовки сцен «СЦЕНА 1. ЛОКАЦИЯ. ВРЕМЯ» (или «1 ИНТ. МАСТЕРСКАЯ - НОЧЬ», «### Сцена 3»),
+      реплики «ИМЯ (эмоция): текст». Можно вставить готовый JSON эпизода — сцены разберутся
+      автоматически и попадут в монтажный стол.
+    </div>
+    <div class="fld"><label>Название эпизода</label>
+      <input id="importTitle" placeholder="необязательно"></div>
+    <div class="fld"><label>Текст сценария</label>
+      <textarea id="importText" spellcheck="false"
+        placeholder="СЦЕНА 1. МАСТЕРСКАЯ. ВЕЧЕР.&#10;Вера у зеркала.&#10;&#10;ВЕРА (тревожно): Я три недели реставрировала это зеркало..."></textarea></div>
+    <div class="imp-opts">
+      <div class="fld">
+        <input id="importNum" type="number" min="1" step="1" style="width:190px"
+          placeholder="№ эпизода (пусто — следующий)">
+      </div>
+      <label class="check">
+        <input id="importOverwrite" type="checkbox">
+        перезаписать, если эпизод уже есть
+      </label>
+    </div>
+    <div class="errtext" id="importErr"></div>
   </div>
-  <div class="dlgerr" id="importErr"></div>
-  <div class="row">
-    <button id="importCancel">Отмена</button>
-    <button id="importGo" class="primary">Разбить на сцены</button>
+  <div class="dlg__foot">
+    <button id="importCancel" class="btn btn--ghost">Отмена</button>
+    <button id="importGo" class="btn btn--primary">
+      <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+      Разбить на сцены
+    </button>
   </div>
 </dialog>
 
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status" aria-live="polite">
+  <svg class="i i-ok" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+  <svg class="i i-err" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+  <span class="toast__text"></span>
+</div>
 
 <script>
 "use strict";
@@ -238,9 +303,11 @@ const $ = (s) => document.querySelector(s);
 let EPISODES = [];
 let CURRENT = null;        // {episode_number, scenes: [...], ...}
 let SELECTED_SCENE = null;  // номер выбранной сцены
+let ACTIVE_TAB = "scene";   // активный таб инспектора — переживает перерисовки
 let CONSOLE_BUFFER = [];
 let INSPECTOR_SIG = "";      // снимок данных выбранной сцены: перерисовка только при изменении
 let INSPECTOR_DIRTY = false; // юзер правит инспектор руками — автообновление не вмешивается
+let TOAST_TIMER = null;
 
 /* ------------------------------------------------------------ утилиты */
 async function api(path, method, body) {
@@ -259,12 +326,24 @@ const esc = (s) => String(s ?? "").replace(/[&<>"]/g,
 const fmtTime = (ts) => new Date(ts * 1000).toLocaleTimeString("ru-RU");
 function toast(msg, ok = true) {
   const t = $("#toast");
-  t.textContent = msg;
-  t.style.borderColor = ok ? "var(--ok)" : "var(--err)";
-  t.style.display = "block";
-  setTimeout(() => { t.style.display = "none"; }, 4200);
+  t.querySelector(".toast__text").textContent = msg;
+  t.classList.toggle("is-err", !ok);
+  t.classList.add("is-shown");
+  clearTimeout(TOAST_TIMER);
+  TOAST_TIMER = setTimeout(() => t.classList.remove("is-shown"), 4200);
 }
 function fmtDur(s) { return (s == null) ? "—" : (s.toFixed(1) + " c"); }
+const initialOf = (name) => {
+  const ch = String(name || "").trim();
+  return ch ? ch[0].toUpperCase() : "?";
+};
+function plural(n, one, few, many) {   // 1 реплика / 2 реплики / 5 реплик
+  const m10 = n % 10, m100 = n % 100;
+  if (m10 === 1 && m100 !== 11) return one;
+  if (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20)) return few;
+  return many;
+}
+const pluralLines = (n) => n + " " + plural(n, "реплика", "реплики", "реплик");
 
 /* ------------------------------------------------------------ эпизоды */
 async function loadEpisodes() {
@@ -272,25 +351,36 @@ async function loadEpisodes() {
     EPISODES = await api("/api/editor/episodes");
     renderEpisodes();
   } catch (e) {
-    $("#episodes").innerHTML = `<div class="hint">${esc(e.message)}</div>`;
+    $("#episodes").innerHTML = `<div class="empty">${esc(e.message)}</div>`;
   }
 }
 
 function renderEpisodes() {
   const box = $("#episodes");
   if (!EPISODES.length) {
-    box.innerHTML = `<div class="hint">эпизодов нет — импортируйте сценарий</div>`;
+    box.innerHTML = `
+      <div class="empty">
+        <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+        <span>эпизодов нет — импортируйте сценарий,<br>он разберётся на сцены автоматически</span>
+        <button class="btn btn--sm btn--primary" id="btnImportEmpty">Импорт сценария</button>
+      </div>`;
+    const b = box.querySelector("#btnImportEmpty");
+    if (b) b.addEventListener("click", () => $("#btnImport").click());
     return;
   }
-  box.innerHTML = EPISODES.map(e => `
-    <div class="ep ${CURRENT && CURRENT.episode_number === e.number ? "active" : ""}"
+  box.innerHTML = `<div class="rows">` + EPISODES.map(e => `
+    <div class="row-item ${CURRENT && CURRENT.episode_number === e.number ? "is-active" : ""}"
          data-num="${e.number}">
       <span class="num">${e.number}</span>
-      <span class="title">${esc(e.title || "")}</span>
-      <span class="chip ${e.has_final ? "on" : ""}" title="финал">V</span>
-    </div>`).join("") +
-    `<div class="hint" style="margin-top:6px">V — есть финальный ролик</div>`;
-  box.querySelectorAll(".ep").forEach(el => {
+      <span class="title" title="${esc(e.title || "")}">${esc(e.title || "без названия")}</span>
+      <span class="rowchips">
+        ${e.has_final
+          ? '<span class="chip chip--ok" title="есть финальный ролик"><span class="dot"></span>финал</span>'
+          : ""}
+      </span>
+    </div>`).join("") + `</div>` +
+    `<div class="legend">«финал» — собранный выпуск эпизода готов</div>`;
+  box.querySelectorAll(".row-item").forEach(el => {
     el.addEventListener("click", () => openEpisode(parseInt(el.dataset.num, 10)));
   });
 }
@@ -312,13 +402,13 @@ async function openEpisode(n, opts) {
         selectScene(CURRENT.scenes[0].scene_number);
       } else if (SELECTED_SCENE && !sceneOf(SELECTED_SCENE)) {
         SELECTED_SCENE = null;
-        $("#inspector").style.display = "none";
+        $("#inspector").hidden = true;
       } else {
         refreshInspectorSafe();
       }
     } else {
       SELECTED_SCENE = null;
-      $("#inspector").style.display = "none";
+      $("#inspector").hidden = true;
     }
     updateBusyButtons();
   } catch (e) {
@@ -334,25 +424,30 @@ function renderTimeline() {
     `сцен ${CURRENT.scenes.length}` +
     (CURRENT.total_seconds ? ` · ~${CURRENT.total_seconds} c` : "") +
     (CURRENT.busy ? " · прогон идёт" : "");
+  if (!CURRENT.scenes.length) {
+    tl.innerHTML = `<div class="empty" style="width:100%">
+      <span>в эпизоде нет сцен — импортируйте сценарий заново</span></div>`;
+    return;
+  }
   const keepScroll = tl.scrollLeft;   // перерисовка стола не сбрасывает прокрутку
   tl.innerHTML = CURRENT.scenes.map(s => `
-    <div class="tl-scene ${SELECTED_SCENE === s.scene_number ? "active" : ""}"
+    <div class="tl-scene ${SELECTED_SCENE === s.scene_number ? "is-active" : ""}"
          data-num="${s.scene_number}">
       <div class="thumb">
-        <span>нет превью</span>
-        ${s.frame ? `<img src="${s.frame}" loading="lazy" alt="" onerror="this.remove()">` : ""}
+        ${s.frame ? `<img src="${s.frame}" loading="lazy" alt="" onerror="this.remove()">`
+                  : `<span>нет превью</span>`}
+        <span class="scnum">${s.scene_number}</span>
         <span class="dur">${fmtDur(s.start != null && s.end != null ? s.end - s.start : null)}</span>
       </div>
       <div class="meta">
         <div class="loc" title="${esc(s.location)}">${esc(s.location || "—")}</div>
-        <div class="row">
-          <span>${esc(s.time_of_day || "")}</span>
-          <span>·</span>
-          <span>${s.dialogue.length} реплик</span>
+        <div class="sub">
+          <span>${esc(s.time_of_day || "")}</span><span>·</span>
+          <span>${pluralLines(s.dialogue.length)}</span>
         </div>
-        <div class="row">
-          <span class="chip ${s.clip ? "on" : ""}" title="клип сцены">клип</span>
-          <span class="chip ${s.custom_plan ? "on" : ""}" title="свой план шотов">шоты</span>
+        <div class="chips">
+          <span class="chip ${s.clip ? "chip--ok" : ""}" title="клип сцены"><span class="dot"></span>клип</span>
+          <span class="chip ${s.custom_plan ? "chip--accent" : ""}" title="свой план шотов">шоты</span>
         </div>
       </div>
     </div>`).join("");
@@ -370,21 +465,21 @@ function setVideoSrc(v, url) {
 function renderFinal() {
   const v = $("#finalVideo");
   const meta = $("#finalMeta");
-  if (!CURRENT) { v.style.display = "none"; return; }
+  if (!CURRENT) { v.hidden = true; return; }
   if (CURRENT.voiced) {
-    setVideoSrc(v, CURRENT.voiced); v.style.display = "";
-    meta.innerHTML = `озвученный выпуск · ${esc(CURRENT.title || "")}`;
+    setVideoSrc(v, CURRENT.voiced); v.hidden = false;
+    meta.textContent = `озвученный выпуск · «${CURRENT.title || ""}»`;
     $("#btnDownload").href = CURRENT.voiced;
-    $("#btnDownload").style.display = "";
+    $("#btnDownload").hidden = false;
   } else if (CURRENT.final) {
-    setVideoSrc(v, CURRENT.final); v.style.display = "";
-    meta.innerHTML = `финальное видео (без озвучки) · ${esc(CURRENT.title || "")}`;
+    setVideoSrc(v, CURRENT.final); v.hidden = false;
+    meta.textContent = `финальное видео (без озвучки) · «${CURRENT.title || ""}»`;
     $("#btnDownload").href = CURRENT.final;
-    $("#btnDownload").style.display = "";
+    $("#btnDownload").hidden = false;
   } else {
-    v.style.display = "none";
+    v.hidden = true;
     meta.textContent = "финала нет — сгенерируйте сцены и нажмите «Собрать ролик»";
-    $("#btnDownload").style.display = "none";
+    $("#btnDownload").hidden = true;
   }
 }
 
@@ -436,66 +531,115 @@ function updateBusyButtons() {
   if (st) st.textContent = busy ? "прогон идёт — тяжёлые кнопки заблокированы" : "";
 }
 
+/* ---------- табы инспектора ---------- */
+function setTab(name) {
+  ACTIVE_TAB = name;
+  document.querySelectorAll("#inspTabs .tab").forEach(b =>
+    b.classList.toggle("is-active", b.dataset.tab === name));
+  document.querySelectorAll("#inspectorBody .tabpane").forEach(p =>
+    p.hidden = p.dataset.pane !== name);
+}
+
 function renderInspector() {
   const s = sceneOf(SELECTED_SCENE);
   const box = $("#inspector");
-  if (!s) { box.style.display = "none"; return; }
-  box.style.display = "";
-  const lines = s.lines || [];
+  if (!s) { box.hidden = true; return; }
+  box.hidden = false;
   $("#inspectorBody").innerHTML = `
-    <div class="scene-head">
-      <span class="loc">${esc(s.location)}</span>
-      <span class="n">сцена ${s.scene_number} · ${esc(s.time_of_day)}</span>
-      <span class="n">${s.dialogue_seconds != null ? "реплики " + s.dialogue_seconds + " c" : "таймингов нет"}</span>
+    <div class="insp-head">
+      <div class="insp-loc">${esc(s.location || "—")}</div>
+      <div class="insp-meta">
+        <span class="chip chip--mono">сцена ${s.scene_number}</span>
+        ${s.time_of_day ? `<span class="chip">${esc(s.time_of_day)}</span>` : ""}
+        ${s.dialogue_seconds != null
+          ? `<span class="chip chip--info">тайминг ${s.dialogue_seconds} c</span>`
+          : `<span class="chip chip--warn">таймингов нет</span>`}
+      </div>
     </div>
 
-    <div class="preview-box" style="margin-top:10px">
+    <div class="player">
       ${s.clip ? `<video id="preview" src="${s.clip}" controls playsinline></video>`
-              : `<div id="preview">клипа нет — перегенерируйте сцену</div>`}
+               : `<div class="no-clip" id="preview">
+                    <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+                    <span>клипа нет — перегенерируйте сцену</span>
+                  </div>`}
       <div class="overlay" id="shotOverlay"></div>
     </div>
     <div class="shotbar" id="shotBar"></div>
 
-    <div class="fld"><label>Локация</label>
-      <input id="fldLocation" value="${esc(s.location)}"></div>
-    <div class="fld"><label>Время суток</label>
-      <input id="fldTime" value="${esc(s.time_of_day)}"></div>
-    <div class="fld"><label>Действие</label>
-      <textarea id="fldAction" rows="3">${esc(s.action)}</textarea></div>
-    <div class="fld"><label>Персонажи (через запятую)</label>
-      <input id="fldChars" value="${esc((s.characters || []).join(", "))}"></div>
-
-    <h2 style="margin-top:14px">Диалоги</h2>
-    <div id="dialogueEditor"></div>
-    <div class="actions">
-      <button class="small" id="btnAddLine">+ реплика</button>
-      <button class="small primary" id="btnSaveScene">Сохранить сцену (поля + реплики)</button>
+    <div class="tabs" id="inspTabs" style="margin-top:16px">
+      <button class="tab" data-tab="scene" type="button">Сцена</button>
+      <button class="tab" data-tab="dialogue" type="button">Диалоги · ${(s.dialogue || []).length}</button>
+      <button class="tab" data-tab="shots" type="button">Раскадровка${s.shots ? " · " + s.shots.length : ""}</button>
     </div>
 
-    <h2 style="margin-top:14px">Раскадровка (шоты)</h2>
-    <div class="hint">Разбивка сцены на шоты. Сумма кадров автоматически сводится
-      к длине сцены из timing.json — синхрон с озвучкой не ломается.</div>
-    <div id="shotsEditor" style="margin-top:8px"></div>
-    <div id="shotsNote"></div>
-    <div class="actions">
-      <button class="small" id="btnAddShot">+ шот</button>
-      <button class="small" id="btnAutoShots">Автораскадровка</button>
-      <button class="small primary" id="btnSaveShots">Принять план шотов</button>
+    <div class="tabpane" data-pane="scene">
+      <div class="grid-2">
+        <div class="fld"><label>Локация</label>
+          <input id="fldLocation" value="${esc(s.location)}"></div>
+        <div class="fld"><label>Время суток</label>
+          <input id="fldTime" value="${esc(s.time_of_day)}"></div>
+      </div>
+      <div class="fld"><label>Действие</label>
+        <textarea id="fldAction" rows="3">${esc(s.action)}</textarea></div>
+      <div class="fld"><label>Персонажи (через запятую)</label>
+        <input id="fldChars" value="${esc((s.characters || []).join(", "))}"></div>
     </div>
 
-    <h2 style="margin-top:14px">Перегенерация</h2>
-    <div class="hint">Сначала «Принять план шотов» (если правили), затем перегенерация.</div>
-    <div class="actions">
-      <button class="small" id="btnRegenVideo">↻ видео сцены</button>
-      <button class="small" id="btnRegenImage">↻ кадры (LoRA)</button>
-      <button class="small" id="btnRegenAudio">↻ аудио</button>
-      <button class="small" id="btnRegenDialogue">↻ диалоги (LLM)</button>
+    <div class="tabpane" data-pane="dialogue" ${ACTIVE_TAB !== "dialogue" ? "hidden" : ""}>
+      <div id="dialogueEditor"></div>
+      <button class="btn btn--sm btn--ghost" id="btnAddLine">
+        <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        Добавить реплику
+      </button>
     </div>
+
+    <div class="tabpane" data-pane="shots" ${ACTIVE_TAB !== "shots" ? "hidden" : ""}>
+      <div class="hint">Разбивка сцены на шоты. Сумма кадров автоматически сводится
+        к длине сцены из timing.json — синхрон с озвучкой не ломается.</div>
+      <div id="shotsEditor" style="margin-top:10px"></div>
+      <div id="shotsNote"></div>
+      <div class="actions" style="margin-top:10px">
+        <button class="btn btn--sm btn--ghost" id="btnAddShot">
+          <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          шот
+        </button>
+        <button class="btn btn--sm btn--ghost" id="btnAutoShots">Автораскадровка</button>
+        <button class="btn btn--sm btn--primary" id="btnSaveShots">Принять план шотов</button>
+      </div>
+    </div>
+
+    <div class="actions actions--foot">
+      <button class="btn btn--primary" id="btnSaveScene">
+        <svg class="i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+        Сохранить сцену
+      </button>
+      <div class="divide"></div>
+      <button class="btn btn--sm" id="btnRegenVideo" title="перегенерировать видео только этой сцены">
+        <svg class="i" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+        видео сцены
+      </button>
+      <button class="btn btn--sm" id="btnRegenImage" title="стартовые кадры сцены (LoRA)">
+        <svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="1.5"/><path d="M21 15l-5-5L5 19"/></svg>
+        кадры (LoRA)
+      </button>
+      <button class="btn btn--sm" id="btnRegenAudio" title="переозвучка реплик эпизода">
+        <svg class="i" viewBox="0 0 24 24"><rect x="9" y="2.5" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3.5"/></svg>
+        аудио
+      </button>
+      <button class="btn btn--sm" id="btnRegenDialogue" title="перегенерация реплик сцены (нужен Ollama)">
+        <svg class="i" viewBox="0 0 24 24"><path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 6.2l1.4-1.4M17.8 11.8l1.4 1.4M12.2 6.2l-1.4-1.4M3 21l9-9"/></svg>
+        диалоги (LLM)
+      </button>
+    </div>
+    <div class="hint" style="margin-top:10px">Перегенерация — только эта сцена.
+      Сначала «Принять план шотов», если правили раскадровку.</div>
   `;
   renderDialogueEditor(s);
   renderShotsEditor(s);
   wireInspector(s);
   wireShotOverlay(s);
+  setTab(ACTIVE_TAB);
   INSPECTOR_SIG = sceneSignature(s);   // что считаем «эталоном» для автообновления
   INSPECTOR_DIRTY = false;
   updateBusyButtons();
@@ -507,15 +651,18 @@ const EMOTIONS = ["нейтрально","спокойно","тревожно","
 
 function renderDialogueEditor(s) {
   const box = $("#dialogueEditor");
-  box.innerHTML = `<div class="dlg-line head"><span>кто говорит</span><span>реплика</span><span>эмоция</span><span></span></div>` +
-    (s.dialogue || []).map((d, i) => `
+  box.innerHTML = (s.dialogue || []).map((d, i) => `
     <div class="dlg-line" data-i="${i}">
-      <input class="who" value="${esc(d.character)}" title="говорящий">
-      <textarea rows="2">${esc(d.line)}</textarea>
-      <select class="emo">${EMOTIONS.map(e =>
+      <span class="ava" title="${esc(d.character)}">${esc(initialOf(d.character))}</span>
+      <input class="who" value="${esc(d.character)}" placeholder="имя" title="говорящий">
+      <textarea rows="2" placeholder="реплика">${esc(d.line)}</textarea>
+      <select class="emo" title="эмоция">${EMOTIONS.map(e =>
         `<option ${e === d.emotion ? "selected" : ""}>${e}</option>`).join("")}</select>
-      <button class="small danger" data-del="${i}" title="удалить">×</button>
-    </div>`).join("") || `<div class="hint">реплик нет</div>`;
+      <button class="btn btn--icon btn--danger del" data-del="${i}" title="удалить реплику">
+        <svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
+      </button>
+    </div>`).join("") || `<div class="empty" style="margin-bottom:10px">
+      <span>реплик нет — добавьте первую</span></div>`;
   box.querySelectorAll("[data-del]").forEach(b => {
     b.addEventListener("click", () => {
       CURRENT && (sceneOf(SELECTED_SCENE).dialogue.splice(+b.dataset.del, 1));
@@ -539,14 +686,16 @@ function renderShotsEditor(s) {
   box.innerHTML = shots.map((sh, i) => `
     <div class="shot" data-i="${i}">
       <span class="idx">${i + 1}</span>
-      <span class="kindsel">${KINDS.map(([v, l]) =>
-        `<label style="display:flex;gap:3px;align-items:center;font-size:11px">
+      <span class="kind-pills">${KINDS.map(([v, l]) =>
+        `<label class="kind-pill" title="план камеры">
            <input type="radio" name="kind${i}" value="${v}" ${sh.kind === v ? "checked" : ""}>
-           ${l}</label>`).join("")}</span>
+           <span>${l}</span></label>`).join("")}</span>
       <input class="fr" type="number" min="49" max="241" step="4"
-        placeholder="${sh.frames || "авто"}" value="${sh.frames || ""}" title="кадры">
+        placeholder="${sh.frames || "авто"}" value="${sh.frames || ""}" title="число кадров">
       <input class="subj" value="${esc(sh.subject || "")}" placeholder="кому в кадре (имя)">
-      <button class="small danger" data-del="${i}" title="удалить шот">×</button>
+      <button class="btn btn--icon btn--danger" data-del="${i}" title="удалить шот">
+        <svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
+      </button>
     </div>`).join("");
   box._shots = shots;
   box.querySelectorAll("[data-del]").forEach(b => {
@@ -600,6 +749,8 @@ function shotLabel(sh, i, n) {
 
 /* ------------------------------------------------------------ инспектор */
 function wireInspector(s) {
+  document.querySelectorAll("#inspTabs .tab").forEach(b =>
+    b.addEventListener("click", () => setTab(b.dataset.tab)));
   $("#btnAddLine").addEventListener("click", () => {
     s.dialogue.push({character: "", line: "", emotion: "нейтрально"});
     renderDialogueEditor(s);
@@ -700,15 +851,16 @@ async function regenScene(s, what, mode) {
 $("#btnAssemble").addEventListener("click", async () => {
   if (!CURRENT) return;
   const btn = $("#btnAssemble");
+  const lbl = btn.querySelector(".lbl");
   btn.disabled = true;
-  btn.textContent = "Собираю…";
+  lbl.textContent = "Собираю…";
   try {
     const r = await api(`/api/editor/episodes/${CURRENT.episode_number}/assemble`,
                         "POST", {});
     toast(r.message);
     await openEpisode(CURRENT.episode_number, {auto: true});
   } catch (e) { toast(e.message, false); }
-  finally { btn.textContent = "Собрать ролик"; updateBusyButtons(); }
+  finally { lbl.textContent = "Собрать ролик"; updateBusyButtons(); }
 });
 
 /* ------------------------------------------------------------ импорт */
@@ -757,7 +909,12 @@ function appendLine(ev) {
 function wsConnect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => { $("#statusText").textContent = "поток: живой"; loadEpisodes(); };
+  ws.onopen = () => {
+    $("#statusText").textContent = "поток: живой";
+    $("#statusChip").classList.add("conn--done");
+    $("#statusChip").classList.remove("conn--err");
+    loadEpisodes();
+  };
   ws.onmessage = (m) => {
     try {
       const ev = JSON.parse(m.data);
@@ -769,6 +926,8 @@ function wsConnect() {
   };
   ws.onclose = () => {
     $("#statusText").textContent = "поток: переподключение…";
+    $("#statusChip").classList.remove("conn--done");
+    $("#statusChip").classList.add("conn--err");
     setTimeout(wsConnect, 2000);
   };
   ws.onerror = () => ws.close();
