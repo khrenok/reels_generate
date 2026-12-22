@@ -20,7 +20,14 @@
     событие в шину, блокировка (409) на время прогона;
 13. выбор модели LLM для контуров сценария и реплик (/api/models):
     наследование paths.model, сохранение сброс, шина получает события
-    «модель сценария/реплик» и детальные логи вызовов модулей.
+    «модель сценария/реплик» и детальные логи вызовов модулей;
+14. выбор workflow внутри модулей видео/картинок (/api/workflows):
+    список файлов, сохранение в modules.*.args.workflow, наследование;
+15. титры и музыка (/api/av): вжигать/размер/трек — в settings.json;
+16. посценное аудио диалогов (audio/scene_NN.wav) — плеер редактора;
+17. титры по-сценам: флажок и размер сцены переживают сохранение;
+18. превью-обложка с текстом (POST preview) — настоящая PNG;
+19. фоновая музыка подмешивается в voiced в мок-сборке (ffmpeg).
 
 Тест самодостаточен: поднимает FastAPI TestClient на временной папке проекта.
 """
@@ -75,6 +82,7 @@ def build_app(tmp: Path):
         (tmp / name).write_text("# mock engine stub\n", encoding="utf-8")
     (tmp / "image_workflow_api.json").write_text("{}", encoding="utf-8")
     (tmp / "workflow_api.json").write_text("{}", encoding="utf-8")
+    (tmp / "workflow_alt.json").write_text("{}", encoding="utf-8")   # выбор из пульта
     (tmp / "story_bible.json").write_text(json.dumps({
         "title": "smoke", "language": "ru",
         "visual_style": {"style_prompt_en": "photorealistic, cinematic"},
@@ -326,6 +334,22 @@ def main() -> int:
         r = pc.post("/api/models", json={"choices": [
             {"contour": "bogus", "model": "x"}]})
         check("неизвестный контур -> 400", r.status_code == 400)
+        # регрессия «выбор модели не сохранялся»: пульт слал голый массив
+        # вместо {choices: [...]} -> 422 и рисовал в полях булево overridden
+        r = pc.post("/api/models", json=[{"contour": "dialogue", "model": "x"}])
+        check("голый массив вместо {choices} -> 422 (форма строгая)",
+              r.status_code == 422)
+        idx = (Path(__file__).resolve().parent.parent / "webapp" / "static" /
+               "index.html").read_text(encoding="utf-8")
+        check("index.html: POST /api/models шлёт {choices: [...]}",
+              '"/api/models", "POST", {choices:' in idx)
+        check("index.html: в поля — имя модели (chosen), не булево overridden",
+              'MODELS.models.script.overridden ? MODELS.models.script.chosen : ""'
+              in idx)
+        ed = (Path(__file__).resolve().parent.parent / "webapp" / "static" /
+              "editor.html").read_text(encoding="utf-8")
+        check("editor.html: бейдж LLM резолвит наследование (paths.model)",
+              "st.models.script || def" in ed)
         # модели применяются: контур реплик в mock прогоне логирует выбранную модель
         ok, msg = runner.run_module("dialogue", episode_number=num,
                                     args={"mode": "polish", "scenes": [1]})
@@ -350,6 +374,149 @@ def main() -> int:
         check("детальный лог: вызовы модулей с аргументами в шине",
               any("вызов модуля" in str(e.get("message", ""))
                   for e in srv_bus.tail(120)))
+
+    print("== 14. выбор workflow внутри модулей (видео/картинки) ==")
+    from webapp.server import app as pult_app
+    from unittest.mock import patch
+    with patch("webapp.server.cfg", cfg), patch("webapp.server.runner", runner), \
+            patch("webapp.server.bus", srv_bus):
+        pc = TestClient(pult_app)
+        r = pc.get("/api/workflows")
+        check("GET /api/workflows -> 200, файлы найдены", r.status_code == 200 and
+              "workflow_alt.json" in r.json()["files"], r.text[:160])
+        check("по умолчанию — наследование paths.*",
+              r.json()["choices"]["video"] == "workflow_api.json")
+        r = pc.post("/api/workflows", json={
+            "video": "workflow_alt.json", "image": "image_workflow_api.json"})
+        check("POST выбор workflow (внутри модулей) -> 200", r.status_code == 200,
+              r.text[:160])
+        check("выбор сохранился и виден",
+              r.json()["choices"]["video"] == "workflow_alt.json")
+        saved = json.loads((tmp / "settings.json").read_text(encoding="utf-8"))
+        check("settings.json: modules.video.args.workflow записан",
+              saved["modules"]["video"]["args"]["workflow"] == "workflow_alt.json")
+        r = pc.post("/api/workflows", json={"video": "nope.json", "image": ""})
+        check("несуществующий workflow -> 400", r.status_code == 400,
+              f"{r.status_code}")
+        # модуль реально использует выбранный файл — детальный лог в шине
+        ok, msg = runner.run_module("video", episode_number=num,
+                                    args={"scenes": "1"})
+        if ok:
+            _wait_runner(runner, note="видео с выбранным workflow")
+            check("видео-контур логирует выбранный workflow",
+                  any("видео-workflow: workflow_alt.json" in str(e.get("message", ""))
+                      for e in srv_bus.tail(60)))
+        else:
+            check("видео-контур логирует выбранный workflow (не стартовал)",
+                  False, msg)
+        ok, msg = runner.run_module("image", episode_number=num, args={"scenes": [1]})
+        if ok:
+            _wait_runner(runner, note="кадры с выбранным workflow")
+            check("кадровый контур логирует выбранный workflow",
+                  any("кадровый workflow: image_workflow_api.json" in str(e.get("message", ""))
+                      for e in srv_bus.tail(60)))
+        else:
+            check("кадровый контур логирует выбранный workflow (не стартовал)",
+                  False, msg)
+        # вернуть наследование — не влиять на дальнейшие проверки
+        pc.post("/api/workflows", json={"video": "", "image": ""})
+
+    print("== 15. титры и музыка (/api/av) ==")
+    # настоящий трек для мок-микша музыки в voiced
+    music_dir = tmp / "music"
+    music_dir.mkdir(exist_ok=True)
+    import subprocess as _sp
+    _sp.run(["ffmpeg", "-y", "-f", "lavfi", "-i", "sine=frequency=440:duration=2",
+             str(music_dir / "track.wav")], check=True, capture_output=True)
+    from webapp.server import app as pult_app
+    from unittest.mock import patch
+    with patch("webapp.server.cfg", cfg), patch("webapp.server.runner", runner), \
+            patch("webapp.server.bus", srv_bus):
+        pc = TestClient(pult_app)
+        r = pc.get("/api/av")
+        check("GET /api/av -> 200 (титры/музыка/список треков)",
+              r.status_code == 200 and r.json()["subtitles_size"] == 18 and
+              "music/track.wav" in r.json()["files"], r.text[:160])
+        r = pc.post("/api/av", json={
+            "burn": True, "subtitles_size": 24,
+            "music_enabled": True, "music_file": "music/track.wav",
+            "music_volume": 0.35})
+        check("POST /api/av (титры+музыка) -> 200", r.status_code == 200,
+              r.text[:160])
+        check("настройки применились: размер 24, трек и громкость",
+              r.json()["subtitles_size"] == 24 and
+              r.json()["music"]["file"] == "music/track.wav" and
+              abs(r.json()["music"]["volume"] - 0.35) < 1e-6)
+        saved = json.loads((tmp / "settings.json").read_text(encoding="utf-8"))
+        check("settings.json: burn/размер/музыка записаны",
+              saved["pipeline"]["subtitles_size"] == 24 and
+              saved["music"]["file"] == "music/track.wav")
+        r = pc.post("/api/av", json={"subtitles_size": 500})
+        check("размер титров вне диапазона -> 400", r.status_code == 400,
+              f"{r.status_code}")
+
+    print("== 16. посценное аудио диалогов (плеер редактора) ==")
+    wav1 = tmp / "output" / "ep001" / "audio" / "scene_01.wav"
+    check("audio/scene_01.wav собран звуковым контуром",
+          wav1.exists() and wav1.stat().st_size > 100,
+          f"{wav1.stat().st_size if wav1.exists() else 0} bytes")
+    r = c.get(f"/api/editor/episodes/{num}")
+    check("сцена отдаёт ссылку на аудио диалогов",
+          (r.json()["scenes"][0].get("audio") or "").endswith("audio/scene_01.wav"))
+    r = c.get("/api/editor/media/output/ep001/audio/scene_01.wav")
+    check("wav раздаётся (200)", r.status_code == 200 and len(r.content) > 100,
+          f"{r.status_code}")
+
+    print("== 17. титры по-сценам: флажок + размер переживают сохранение ==")
+    r = c.get(f"/api/editor/episodes/{num}")
+    scene1 = r.json()["scenes"][0]
+    scene1["subtitles"] = False
+    scene1["subtitles_size"] = 28
+    r = c.post(f"/api/editor/episodes/{num}/scenes/1", json={"scene": scene1})
+    check("сцена с настройками титров сохранена", r.status_code == 200)
+    ep = json.loads((tmp / "episodes" / "ep001.json").read_text(encoding="utf-8"))
+    saved_scene = next(s for s in ep["scenes"] if s["scene_number"] == 1)
+    check("ep001.json: флажок титров сцены выключен",
+          saved_scene.get("subtitles") is False)
+    check("ep001.json: размер титров сцены записан",
+          saved_scene.get("subtitles_size") == 28)
+    # вернуть титры — финальные проверки не должны зависеть от выключенных
+    scene1["subtitles"] = True
+    c.post(f"/api/editor/episodes/{num}/scenes/1", json={"scene": scene1})
+
+    print("== 18. превью-обложка с текстом ==")
+    r = c.post(f"/api/editor/episodes/{num}/preview",
+               json={"text": "Трещина изнутри", "sub": "финал сезона",
+                     "font_size": 56})
+    check("POST preview -> 200", r.status_code == 200, r.text[:200])
+    pv = tmp / "output" / "ep001" / "preview.png"
+    ok_png = pv.exists() and pv.stat().st_size > 500 and \
+        pv.read_bytes()[:4] == b"\x89PNG"
+    check("превью — настоящая PNG с текстом", ok_png,
+          f"{pv.stat().st_size if pv.exists() else 0} bytes, {r.json().get('renderer')}")
+    check("превью отдаётся через media", r.json().get("preview", "").endswith(
+        "preview.png"))
+    r = c.get("/api/editor/media/output/ep001/preview.png")
+    check("PNG превью раздаётся (200)", r.status_code == 200 and
+          r.content[:4] == b"\x89PNG")
+
+    print("== 19. фоновая музыка в voiced (мок-микш ffmpeg) ==")
+    ok, msg = runner.run_module("editor", episode_number=num, args={"force": True})
+    if ok:
+        _wait_runner(runner, note="монтажёр с музыкой")
+        check("музыка подмешана в voiced (событие)",
+              any("музыка подмешана" in str(e.get("message", ""))
+                  for e in srv_bus.tail(40)))
+        voiced = tmp / "output" / "ep001" / "episode_001_voiced.mp4"
+        check("voiced с музыкой собран", voiced.exists() and
+              voiced.stat().st_size > 1000)
+    else:
+        check("музыка подмешана в voiced (прогон не стартовал)", False, msg)
+    # музыку выключить — не влиять на повторные прогоны тестов
+    from webapp.server import app as pult_app2
+    with patch("webapp.server.cfg", cfg), patch("webapp.server.runner", runner), \
+            patch("webapp.server.bus", srv_bus):
+        TestClient(pult_app2).post("/api/av", json={"music_enabled": False})
 
     failed = [x for x in RESULTS if x[0] == FAIL]
     print(f"\nИтог: {len(RESULTS) - len(failed)}/{len(RESULTS)} проверок прошло")
