@@ -49,9 +49,19 @@ class ImageModule(BaseModule):
         if not ctx.episode_path.exists():
             return ModuleResult(False, ModuleStatus.ERROR,
                                 f"нет файла эпизода: {ctx.episode_path.name}")
-        if not ctx.image_workflow_path.exists():
+        # кадровый workflow: выбор внутри модуля (пульт) или наследование
+        # paths.image_workflow — кэш кадров прогревается тем же файлом,
+        # что выберет и видео-контур
+        iw_name = self.cfg.module_workflow("image", "image_workflow",
+                                           "image_workflow_api.json")
+        iw_path = ctx.root / iw_name
+        if not iw_path.exists():
             return ModuleResult(False, ModuleStatus.ERROR,
-                                f"нет кадрового workflow: {ctx.image_workflow_path.name}")
+                                f"нет кадрового workflow: {iw_name}")
+        chosen = bool(str(self.cfg.module_args("image")
+                          .get("workflow", "") or "").strip())
+        self._log(f"кадровый workflow: {iw_name} "
+                  + ("(выбор из пульта)" if chosen else "(наследует paths.image_workflow)"))
 
         if self.is_mock():
             return self._mock(ctx, scenes)
@@ -62,12 +72,11 @@ class ImageModule(BaseModule):
 
         gv.COMFY = str(self.cfg.paths.get("comfy_url", "http://127.0.0.1:8188"))
 
-        image_wf = gv.load_workflow(str(ctx.image_workflow_path))
+        image_wf = gv.load_workflow(str(iw_path))
         style, negative, sheet = gv.load_visual_config(str(ctx.bible_path))
         iw_hash = gv.stable_hash(json.dumps(image_wf, sort_keys=True,
                                             ensure_ascii=False))
-        self._log(f"кадровый workflow: {ctx.image_workflow_path.name} "
-                  f"(LoRA-персонажей в bible: {len(sheet)})")
+        self._log(f"LoRA-персонажей в bible: {len(sheet)} — мульти-LoRA по layout")
         gv.describe_image_workflow(image_wf)
 
         ep = ctx.episode_data()

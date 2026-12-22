@@ -40,16 +40,32 @@ class VideoModule(BaseModule):
         if not ctx.episode_path.exists():
             return ModuleResult(False, ModuleStatus.ERROR,
                                 f"нет файла эпизода: {ctx.episode_path.name}")
-        if not ctx.workflow_path.exists():
+        # workflow видео: выбор внутри модуля (пульт) или наследование paths.workflow
+        vw_name = self.cfg.module_workflow("video", "workflow",
+                                           "workflow_api.json")
+        vw_path = ctx.root / vw_name
+        if not vw_path.exists():
             return ModuleResult(False, ModuleStatus.ERROR,
-                                f"нет видео-workflow: {ctx.workflow_path.name}")
+                                f"нет видео-workflow: {vw_name}")
+        self._log(f"видео-workflow: {vw_name} "
+                  + ("(выбор из пульта)" if str(self.cfg.module_args("video")
+                    .get("workflow", "") or "").strip() else "(наследует paths.workflow)"))
         frame_width = int(frame_width or width)
         frame_height = int(frame_height or height)
 
+        # кадровый workflow тот же, что выбирает модуль картинок (прогрев кэша
+        # должен идти по одинаковым файлам — и image-контур, и видео-контур)
+        iw_name = self.cfg.module_workflow("image", "image_workflow",
+                                           "image_workflow_api.json")
+        iw_path = ctx.root / iw_name
+        if not iw_path.exists():
+            return ModuleResult(False, ModuleStatus.ERROR,
+                                f"нет кадрового workflow: {iw_name}")
+
         args = [
             "--episode", str(ctx.episode_path),
-            "--workflow", str(ctx.workflow_path),
-            "--image-workflow", str(ctx.image_workflow_path),
+            "--workflow", str(vw_path),
+            "--image-workflow", str(iw_path),
             "--bible", str(ctx.bible_path),
             "--out", str(ctx.out_dir),
             "--width", str(int(width)), "--height", str(int(height)),
