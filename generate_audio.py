@@ -156,7 +156,7 @@ STRESS_MAP = {
     "извини": "изви+ни", "извините": "извини+те",
     "поверь": "пове+рь", "поверю": "по+верю", "верит": "ве+рит", "верят": "ве+рят",
     "веришь": "ве+ришь", "верил": "ве+рил",
-    "боится": "бо+ится", "боюсь": "бо+юсь", "боятся": "бо+ятся", "боялся": "боялся+", "боялась": "боя+лась",
+    "боится": "бо+ится", "боюсь": "бо+юсь", "боятся": "бо+ятся", "боялся": "боялся+", "боялась": "бо+лась",
     "смеётся": "смеё+тся", "смеются": "смею+тся", "улыбается": "улыба+ется",
     "улыбнулась": "улыбну+лась", "улыбнулся": "улыбну+лся",
     "любит": "лю+бит", "любят": "лю+бят", "любил": "лю+бил", "любила": "лю+била", "люблю": "люблю+",
@@ -319,7 +319,7 @@ STRESS_MAP = {
     "полностью": "по+лностью", "сильно": "си+льно", "слабо": "сла+бо",
     "мёртвый": "мё+ртвый", "мёртвым": "мё+ртвым", "мертвы": "ме+ртвы",
     "живой": "живо+й",
-    "наказание": "наказа+ние", "наказан": "наказа+н",
+    "наказание": "наказа+ние", "наказа+н": "наказа+н",
     "напрасно": "на+прасно",
     "впервые": "впе+рвые", "наконец": "наконе+ц",
     "вообще": "вообще+", "впрочем": "впро+чем",
@@ -744,6 +744,23 @@ def srt_time(sec: float) -> str:
     return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
 
 
+def _sub_style(args, size: int) -> str:
+    """ASS force_style для вжатых титров; размер шрифта — аргумент (глобальный
+    или per-scene из epNNN.json). BorderStyle: 1 = обводка, 3 = плашка."""
+    border_style = 1 if args.sub_style == "outline" else 3
+    back_colour = "&H80000000" if args.sub_style == "box" else "&H00000000"
+    return (
+        f"FontSize={int(size)},"
+        f"PrimaryColour={args.sub_color},"
+        f"OutlineColour=&H80000000,"
+        f"BackColour={back_colour},"
+        f"BorderStyle={border_style},"
+        f"Outline={args.sub_outline},"
+        f"MarginV={args.sub_margin},"
+        "FontName=Arial,Bold=0"
+    )
+
+
 def line_wav_path(audio_dir: Path, index: int, vcfg: dict, emotion: str, text: str) -> Path:
     """Имя wav с хешем кэша. Инвалидация автоматическая: изменили текст, спикера,
     движок, reference или ручки живости — хеш другой, реплика пересинтезируется.
@@ -791,11 +808,27 @@ def main():
                    help="fps видео — должен совпадать с --fps в generate_video.py (по умолчанию 24)")
     p.add_argument("--timing-only", action="store_true",
                    help="только озвучить и записать timing.json (длительности сцен) — запускайте ДО генерации видео")
+    # --- фоновая музыка на общей аудиодорожке (мешается с репликами) ---
+    p.add_argument("--music", default=None,
+                   help="фоновая музыка (mp3/wav/ogg): зациклится до длины выпуска, громкость --music-volume")
+    p.add_argument("--music-volume", type=float, default=0.25,
+                   help="громкость фоновой музыки 0..1 (по умолчанию 0.25)")
     args = p.parse_args()
     if not args.timing_only and not args.video:
         p.error("укажите --video (или используйте --timing-only для замера длительностей)")
 
     ep = json.loads(Path(args.episode).read_text(encoding="utf-8"))
+
+    # титры по сценам: флаг «титры сцены» (по умолчанию — вкл) и размер шрифта
+    # (None/0 = глобальный --sub-size). Поля пишет монтажный редактор в epNNN.json
+    scene_subs = {}
+    for scene in ep["scenes"]:
+        try:
+            sz = int(scene.get("subtitles_size") or 0)
+        except (TypeError, ValueError):
+            sz = 0
+        scene_subs[scene["scene_number"]] = (bool(scene.get("subtitles", True)),
+                                                sz if sz > 0 else None)
 
     # голоса персонажей из bible: строка (Silero-спикер) или словарь параметров
     voice_cfgs = {}
@@ -901,13 +934,22 @@ def main():
         cur = scene_cursor[scene_num]
         start = cur + SCENE_START_PAD if cur == scene_start[scene_num] else cur
         dur = line_durs[i]
-        srt_entries.append((start, start + dur, f"{character}: {text}"))
+        srt_entries.append((start, start + dur, f"{character}: {text}", scene_num))
         timing_lines.append({"scene_number": scene_num, "character": character,
                              "line": text,
                              "start": round(start - scene_start[scene_num], 2),
                              "seconds": round(dur, 2)})
         scene_cursor[scene_num] = start + dur + PAUSE_BETWEEN_LINES
     cursor = t  # общая длительность эпизода = сумма видео-длин сцен
+
+    # титры: выкидываем реплики сцен, где титры выключены флажком
+    sub_entries = [(a, b, txt, n) for (a, b, txt, n) in srt_entries
+                    if scene_subs.get(n, (True, None))[0]]
+    off_scenes = sorted({n for (_, _, _, n) in srt_entries
+                         if not scene_subs.get(n, (True, None))[0]})
+    if off_scenes:
+        print(f"Титры выключены флажком для сцен: {', '.join(map(str, off_scenes))} "
+              "(реплики озвучиваются, но в субтитры не попадают)")
 
     # timing.json — длительности РЕПЛИК сцен для generate_video.py.
     # Пишется ВСЕГДА: ферма читает его даже для эпизода без реплик.
@@ -942,7 +984,7 @@ def main():
     # (старые _silence.wav/_raw.wav не нужны: timeline строится через adelay+amix)
     final_audio = audio_dir / "voice_track.wav"
     inputs, filters, mix = [], [], []
-    for i, (start, end, _t) in enumerate(srt_entries):
+    for i, (start, end, _t, _n) in enumerate(srt_entries):
         inputs += ["-i", str(wavs[i])]
         delay_ms = int(start * 1000)
         filters.append(f"[{i}:a]adelay={delay_ms}|{delay_ms}[a{i}]")
@@ -959,12 +1001,30 @@ def main():
                        check=True, capture_output=True)
     print(f"Аудиодорожка: {final_audio} (длительность ~{cursor:.1f} сек)")
 
-    # субтитры .srt
+    # фоновая музыка: зацикленная до длины выпуска, под репликами
+    if args.music and Path(args.music).exists():
+        vol = max(0.02, min(1.0, float(args.music_volume)))
+        mixed = audio_dir / "voice_track_music.wav"
+        subprocess.run(
+            ["ffmpeg", "-y", "-stream_loop", "-1", "-i", str(Path(args.music)),
+             "-i", str(final_audio),
+             "-filter_complex",
+             f"[0:a]volume={vol}[m];[1:a]apad=whole_dur={cursor:.3f}[v];"
+             f"[v][m]amix=inputs=2:duration=first:normalize=0[a]",
+             "-map", "[a]", "-t", f"{cursor:.3f}", "-ar", "48000", str(mixed)],
+            check=True, capture_output=True)
+        final_audio = mixed
+        print(f"Фоновая музыка: {Path(args.music).name} (громкость {vol:.2f}, "
+              f"цикл до {cursor:.1f} c) — {mixed.name}")
+    elif args.music:
+        print(f"\nВНИМАНИЕ: файл музыки не найден: {args.music} — выпуск без фоновой музыки.\n")
+
+    # субтитры .srt (только реплики сцен с включёнными титрами)
     srt_path = out_dir / f"episode_{ep['episode_number']:03d}.srt"
     with open(srt_path, "w", encoding="utf-8") as f:
-        for i, (start, end, text) in enumerate(srt_entries, 1):
+        for i, (start, end, text, _n) in enumerate(sub_entries, 1):
             f.write(f"{i}\n{srt_time(start)} --> {srt_time(end)}\n{text}\n\n")
-    print(f"Субтитры: {srt_path}")
+    print(f"Субтитры: {srt_path} ({len(sub_entries)} реплик)")
 
     # контроль синхрона: аудио не должно быть длиннее видео (иначе -shortest отрежет хвост)
     if args.video:
@@ -983,24 +1043,39 @@ def main():
     # наложение на видео
     video = Path(args.video)
     voiced = out_dir / f"episode_{ep['episode_number']:03d}_voiced.mp4"
-    if args.burn:
+    if args.burn and sub_entries:
         # вжигаем субтитры в картинку (для платформ без поддержки .srt)
         # ffmpeg-фильтр на Windows требует экранирования двоеточия в пути: C\:/...
-        srt_for_filter = srt_path.resolve().as_posix().replace(":", r"\:")
-        # BorderStyle: 1 = обводка, 3 = полупрозрачная плашка
-        border_style = 1 if args.sub_style == "outline" else 3
-        back_colour = "&H80000000" if args.sub_style == "box" else "&H00000000"
-        style = (
-            f"FontSize={args.sub_size},"
-            f"PrimaryColour={args.sub_color},"
-            f"OutlineColour=&H80000000,"
-            f"BackColour={back_colour},"
-            f"BorderStyle={border_style},"
-            f"Outline={args.sub_outline},"
-            f"MarginV={args.sub_margin},"
-            "FontName=Arial,Bold=0"
-        )
-        sub_filter = f"subtitles=filename='{srt_for_filter}':force_style='{style}'"
+        # блоки: подряд идущие реплики с одинаковым РАЗМЕРОМ шрифта (размер
+        # можно задать флажком для конкретной сцены в монтажном редакторе)
+        blocks = []
+        for entry in sub_entries:
+            size = scene_subs.get(entry[3], (True, None))[1] or args.sub_size
+            if blocks and blocks[-1][0] == size:
+                blocks[-1][1].append(entry)
+            else:
+                blocks.append((size, [entry]))
+        sizes = {size for size, _ in blocks}
+        sub_filter = None
+        if len(sizes) <= 1 and srt_path.exists():
+            # обычный путь: один файл субтитров, один размер
+            srt_for_filter = srt_path.resolve().as_posix().replace(":", r"\:")
+            style = _sub_style(args, next(iter(sizes)) if sizes else args.sub_size)
+            sub_filter = f"subtitles=filename='{srt_for_filter}':force_style='{style}'"
+        else:
+            # разные размеры по сценам: своя пара «файл+стиль» на каждый блок
+            parts = []
+            for bi, (size, entries) in enumerate(blocks):
+                part_srt = out_dir / f"_subs_{bi:02d}.srt"
+                with open(part_srt, "w", encoding="utf-8") as f:
+                    for si, (a, b, text, _n) in enumerate(entries, 1):
+                        f.write(f"{si}\n{srt_time(a)} --> {srt_time(b)}\n{text}\n\n")
+                srt_for_filter = part_srt.resolve().as_posix().replace(":", r"\:")
+                style = _sub_style(args, size)
+                parts.append(f"subtitles=filename='{srt_for_filter}':force_style='{style}'")
+            sub_filter = ",".join(parts)
+            print(f"Титры по-блочно ({len(blocks)} блок(ов), размеры "
+                  f"{', '.join(str(s) for s in sorted(sizes))}) — per-scene настройка")
         cmd = ["ffmpeg", "-y", "-i", str(video), "-i", str(final_audio),
                "-vf", sub_filter, "-map", "0:v", "-map", "1:a",
                "-c:v", "libx264", "-crf", "18", "-c:a", "aac", "-shortest", str(voiced)]
