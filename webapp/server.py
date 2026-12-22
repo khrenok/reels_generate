@@ -9,6 +9,8 @@
   * REST: состояние модулей, включение/выключение, одиночный «Тест»
     модуля, полный «Прогон» цепи, остановка, настройки (settings.json),
     bible с бэкапом, список эпизодов, логи;
+  * REST: модели LLM контуров (/api/models), workflow-ы модулей
+    видео/картинок (/api/workflows), титры и фоновая музыка (/api/av);
   * WebSocket /ws: события шины (логи движков, статусы, решения
     режиссёра) летят в консоль пульта в реальном времени;
   * тяжёлые зависимости (ollama/torch/chatterbox) НЕ нужны для старта —
@@ -16,7 +18,7 @@
 
 Архитектура одного прогона: HTTP-поток только дёргает раннер, работа
 идёт в фоновом потоке, события бегут через шину — HTTP не блокируется
-даже на ночных рендерах.
+dаже на ночных рендерах.
 """
 
 from __future__ import annotations
@@ -113,6 +115,27 @@ class ModelChoiceBatch(BaseModel):
     """Пульт шлёт оба контура одним запросом — обрабатываем атомарно."""
 
     choices: list[ModelChoice]
+
+
+class WorkflowChoice(BaseModel):
+    """POST /api/workflows — выбор workflow-файла модулей видео/картинок.
+
+    Пустая строка = наследовать paths.workflow / paths.image_workflow.
+    Выбор хранится в modules.<id>.args.workflow — живёт внутри модуля.
+    """
+
+    video: str = ""
+    image: str = ""
+
+
+class AVSettings(BaseModel):
+    """POST /api/av — титры и музыка выпуска (общие настройки Монтажёра)."""
+
+    burn: bool | None = None                  # вжигать субтитры
+    subtitles_size: int | None = None         # размер шрифта титров, px
+    music_enabled: bool | None = None
+    music_file: str | None = None
+    music_volume: float | None = None
 
 
 class SettingsReplace(BaseModel):
@@ -281,6 +304,137 @@ def api_models_set(body: ModelChoiceBatch):
                  f"{ch.contour}=" + (str(ch.model or "").strip() or "наследует")
                  for ch in body.choices))
     return {"ok": True, **api_models_list()}
+
+
+# ------------------------------------------------- workflow-ы (модули)
+
+def _workflow_files() -> list[str]:
+    """Workflow-файлы проекта: корень + workflows/ (компакт-наборы фермы)."""
+    root = cfg.root()
+    names: set[str] = set()
+    try:
+        for p in root.glob("*workflow*.json"):
+            if p.is_file():
+                names.add(p.name)
+        wf_dir = root / "workflows"
+        if wf_dir.is_dir():
+            for p in wf_dir.glob("*.json"):
+                if p.is_file():
+                    names.add("workflows/" + p.name)
+    except Exception:
+        pass
+    return sorted(names)
+
+
+@app.get("/api/workflows")
+def api_workflows_list():
+    """Файлы workflow в проекте + текущий выбор модулей видео/картинок."""
+    return {
+        "files": _workflow_files(),
+        "choices": {
+            "video": cfg.module_workflow("video", "workflow", "workflow_api.json"),
+            "image": cfg.module_workflow("image", "image_workflow",
+                                        "image_workflow_api.json"),
+        },
+        "inherited": {
+            "video": str(cfg.paths.get("workflow", "") or ""),
+            "image": str(cfg.paths.get("image_workflow", "") or ""),
+        },
+    }
+
+
+@app.post("/api/workflows")
+def api_workflows_set(body: WorkflowChoice):
+    """Выбор workflow внутри модуля: modules.video/image.args.workflow."""
+    if runner.busy():
+        raise HTTPException(409, "прогон идёт — сначала остановите его")
+    known = _workflow_files()
+    chosen = {"video": str(body.video or "").strip(),
+              "image": str(body.image or "").strip()}
+    for module_id, val in chosen.items():
+        if val and val not in known:
+            raise HTTPException(400,
+                                f"workflow-файл «{val}» не найден в проекте "
+                                f"(есть: {', '.join(known) or 'никакого'})")
+    cfg.set_module("video", args={"workflow": chosen["video"]})
+    cfg.set_module("image", args={"workflow": chosen["image"]})
+    bus.emit("status", "runner",
+             "workflow-ы: " + "; ".join(
+                 f"{m}=" + (v or "наследует") for m, v in chosen.items()))
+    return {"ok": True, **api_workflows_list()}
+
+
+# ------------------------------------------------- титры и музыка
+
+def _music_files() -> list[str]:
+    """Аудиофайлы для фоновой музыки: корень + music/ (относительно корня)."""
+    root = cfg.root()
+    names: set[str] = set()
+    try:
+        for pat in ("*.mp3", "*.wav", "*.ogg", "*.m4a", "*.flac"):
+            for p in root.glob(pat):
+                if p.is_file():
+                    names.add(p.name)
+        music_dir = root / "music"
+        if music_dir.is_dir():
+            for p in music_dir.glob("**/*"):
+                if p.is_file() and p.suffix.lower() in (
+                        ".mp3", ".wav", ".ogg", ".m4a", ".flac"):
+                    names.add("music/" + p.relative_to(music_dir).as_posix())
+    except Exception:
+        pass
+    return sorted(names)
+
+
+@app.get("/api/av")
+def api_av_get():
+    """Титры (вжигать/размер) + фоновая музыка выпуска + список треков."""
+    return {
+        "burn": bool(cfg.pipeline.get("burn_subtitles", True)),
+        "subtitles_size": int(cfg.pipeline.get("subtitles_size", 18) or 18),
+        "music": cfg.music_settings(),
+        "files": _music_files(),
+    }
+
+
+@app.post("/api/av")
+def api_av_set(body: AVSettings):
+    """Сохранить титры/музыку в settings.json (применяет Монтажёр)."""
+    if runner.busy():
+        raise HTTPException(409, "прогон идёт — сначала остановите его")
+    if body.burn is not None:
+        cfg.data["pipeline"]["burn_subtitles"] = bool(body.burn)
+    if body.subtitles_size is not None:
+        try:
+            size = int(body.subtitles_size)
+        except (TypeError, ValueError):
+            raise HTTPException(400, "размер титров — целое число px")
+        if not 8 <= size <= 72:
+            raise HTTPException(400, "размер титров вне диапазона 8..72 px")
+        cfg.data["pipeline"]["subtitles_size"] = size
+    if body.music_enabled is not None or body.music_file is not None \
+            or body.music_volume is not None:
+        cur = cfg.music_settings()
+        enabled = cur["enabled"] if body.music_enabled is None \
+            else bool(body.music_enabled)
+        file = cur["file"] if body.music_file is None \
+            else str(body.music_file or "").strip()
+        volume = cur["volume"] if body.music_volume is None \
+            else float(body.music_volume)
+        if enabled and file and file not in _music_files():
+            # не файл из проекта — не блокируем (путь может прийти позже),
+            # но честно предупреждаем в шине
+            bus.emit("status", "runner",
+                     f"фоновая музыка: файл «{file}» сейчас не найден в проекте — "
+                     "если не появится, выпуск соберётся без музыки")
+        cfg.set_music(enabled, file, volume)
+    cfg.save()
+    bus.emit("status", "runner", "титры и музыка обновлены: "
+             + f"вжигать={bool(cfg.pipeline.get('burn_subtitles', True))}, "
+             + f"размер={cfg.pipeline.get('subtitles_size', 18)} px, "
+             + ("музыка=" + (cfg.music_settings()["file"] or "—")
+                if cfg.music_settings()["enabled"] else "музыка выключена"))
+    return {"ok": True, **api_av_get()}
 
 
 @app.get("/api/settings")
