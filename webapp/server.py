@@ -507,7 +507,8 @@ def api_episode(number: int):
 
 
 @app.get("/api/logs")
-def api_logs(n: int = 300):\n    return bus.tail(min(n, 3000))
+def api_logs(n: int = 300):
+    return bus.tail(min(n, 3000))
 
 
 # ---------------------------------------------------------------- WebSocket
