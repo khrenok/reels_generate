@@ -63,6 +63,13 @@ class AudioModule(BaseModule):
         if timing is None:
             return ModuleResult(False, ModuleStatus.ERROR,
                                 "движок отработал, но timing.json не найден")
+        try:
+            made = self._build_scene_audios(ctx)
+            if made:
+                self._log(f"посценное аудио для плеера редактора: {made} wav "
+                          f"(output/…/audio/scene_NN.wav)")
+        except Exception as e:
+            self._log(f"посценное аудио не собрано ({e}) — плеер сцены будет без звука")
         total = float(timing.get("total_seconds", 0.0))
         limit = float(self.cfg.pipeline.get("max_episode_seconds", 190))
         verdict = "укладывается в лимит" if total <= limit else "ПРЕВЫШЕН лимит"
@@ -71,6 +78,95 @@ class AudioModule(BaseModule):
                             f"тайминги готовы: ~{total:.1f} c — {verdict}",
                             artifacts={"timing": str(ctx.timing_path),
                                        "audio_dir": str(ctx.out_dir / "audio")})
+
+    # ------------------------------------------------- посценные аудио
+
+    @staticmethod
+    def _wav_dur(p) -> float | None:
+        """Длина wav (движок пишет честный PCM wav — читаем напрямую)."""
+        import wave
+        try:
+            with wave.open(str(p), "rb") as w:
+                return w.getnframes() / float(w.getframerate() or 48000)
+        except Exception:
+            return None
+
+    def _build_scene_audios(self, ctx: ModuleContext) -> int:
+        """Аудио ДИАЛОГОВ СЦЕНЫ отдельно — для проигрывания в редакторе.
+
+        В бою: реальные wav реплик сцены, поставленные на свои позиции по
+        timing.json (тот же приём, что у движка при сборке общей дорожки).
+        В моке/без кэша: тон-заглушка длины сцены — плеер живой и в демо.
+        Имя кэша wav движка: line_{i:03d}_{hash}.wav, i — номер реплики
+        ПО ЭПИЗОДУ (порядок сцен -> реплик), — совпадает с порядком lines
+        в timing.json, поэтому ищем пары «индекс + длительность».
+        """
+        import subprocess as _sp
+
+        timing = ctx.timing_data() or {}
+        tmap = {int(s["scene_number"]): s for s in timing.get("scenes", [])}
+        lmap: dict[int, list] = {}
+        for ln in timing.get("lines", []):
+            lmap.setdefault(int(ln.get("scene_number", 0)), []).append(ln)
+        ep = ctx.episode_data()
+        audio_dir = ctx.out_dir / "audio"
+        audio_dir.mkdir(parents=True, exist_ok=True)
+
+        made = 0
+        idx = 0                      # глобальный номер реплики по эпизоду
+        for s in ep.get("scenes", []):
+            n = int(s.get("scene_number", 0))
+            dlg = s.get("dialogue", []) or []
+            tsc = tmap.get(n)
+            if tsc is None:
+                idx += len(dlg)
+                continue
+            tlines = lmap.get(n, [])
+            wavs = []                  # [(wav_path, start_внутри_сцены)]
+            for j in range(min(len(dlg), len(tlines))):
+                idx += 1
+                want = float(tlines[j].get("seconds", 0.0) or 0.0)
+                best, best_d = None, 1e9
+                for p in audio_dir.glob(f"line_{idx:03d}_*.wav"):
+                    dur = self._wav_dur(p)
+                    if dur is None:
+                        continue
+                    if abs(dur - want) < best_d:
+                        best, best_d = p, abs(dur - want)
+                if best is not None and best_d <= 0.35:
+                    wavs.append((best, float(tlines[j].get("start", 0.0) or 0.0)))
+            idx += max(0, len(dlg) - min(len(dlg), len(tlines)))
+            target = audio_dir / f"scene_{n:02d}.wav"
+            dur = max(0.5, float(tsc.get("end", 0.0) or 0.0) -
+                      float(tsc.get("start", 0.0) or 0.0))
+            if wavs:
+                inputs, filters, mix = [], [], []
+                for i, (p, start) in enumerate(wavs):
+                    inputs += ["-i", str(p)]
+                    ms = int(max(0.0, start) * 1000)
+                    filters.append(f"[{i}:a]adelay={ms}|{ms}[a{i}]")
+                    mix.append(f"[a{i}]")
+                fg = (";".join(filters) + f";{''.join(mix)}"
+                        f"amix=inputs={len(wavs)}:normalize=0:duration=longest[aout]")
+                cmd = ["ffmpeg", "-y", *inputs, "-filter_complex", fg,
+                       "-map", "[aout]", "-t", f"{dur:.2f}", "-ar", "48000",
+                       str(target)]
+                try:
+                    _sp.run(cmd, check=True, capture_output=True)
+                    made += 1
+                except Exception:
+                    pass
+            else:
+                # мок или кэш не подобрался: тихий периодический тон той же длины
+                cmd = ["ffmpeg", "-y", "-f", "lavfi",
+                       "-i", "sine=frequency=330:beep_factor=4:sample_rate=48000",
+                       "-af", "volume=0.12", "-t", f"{dur:.2f}", str(target)]
+                try:
+                    _sp.run(cmd, check=True, capture_output=True)
+                    made += 1
+                except Exception:
+                    pass
+        return made
 
     def _write_mock_timing(self, ctx: ModuleContext):
         """Мок-режим: правдоподобный timing.json, чтобы цепь поехала дальше.
