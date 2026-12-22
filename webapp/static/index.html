@@ -318,8 +318,12 @@ async function api(path, method, body) {
   return r.json();
 }
 const fmtTime = (ts) => new Date(ts * 1000).toLocaleTimeString("ru-RU");
-const esc = (s) => String(s ?? "").replace(/[&<>" ]/g,
-  (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]));
+const QT = String.fromCharCode(34);          // «"» — без литеральной кавычки в исходнике
+const esc = (s) => String(s ?? "")
+  .split("&").join("&amp;")
+  .split("<").join("&lt;")
+  .split(">").join("&gt;")
+  .split(QT).join("&quot;");
 
 /* ------------------------------------------------------------ опрос состояния */
 let WORKFLOWS = null;   // последний ответ /api/workflows (файлы + выбор)
