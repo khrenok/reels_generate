@@ -74,6 +74,15 @@ class AssembleBody(BaseModel):
     scenes: list[int] | None = None    # номера сцен; None = все
 
 
+class PreviewBody(BaseModel):
+    """POST preview — превью-обложка ролика с текстом (заголовок + хук)."""
+
+    text: str
+    sub: str = ""
+    font_size: int = 56
+    scene_number: int | None = None   # базовый кадр сцены; None = первый
+
+
 def build_editor_router(bus: EventBus, cfg: PipelineConfig,
                         runner: PipelineRunner) -> APIRouter:
     r = APIRouter(prefix="/api/editor")
@@ -97,6 +106,10 @@ def build_editor_router(bus: EventBus, cfg: PipelineConfig,
 
     def _normalize_scene(raw: dict, n: int) -> dict:
         """Сцена из редактора -> канонический вид (поля схемы Scene)."""
+        try:
+            sub_size = int(raw.get("subtitles_size") or 0)
+        except (TypeError, ValueError):
+            sub_size = 0
         return {
             "scene_number": int(n),
             "location": str(raw.get("location", "")) or f"локация {n}",
@@ -115,6 +128,9 @@ def build_editor_router(bus: EventBus, cfg: PipelineConfig,
                              "cinematic still, 9:16 vertical",
             "shot_notes": str(raw.get("shot_notes", "")) or
                           "средний план, статичная камера",
+            # титры сцены: вкл/выкл флажком + размер шрифта (0/None = глобальный)
+            "subtitles": bool(raw.get("subtitles", True)),
+            "subtitles_size": sub_size if sub_size > 0 else None,
         }
 
     def _scene(ctx: ModuleContext, n: int) -> dict:
@@ -227,6 +243,7 @@ def build_editor_router(bus: EventBus, cfg: PipelineConfig,
             except Exception:
                 shot_plan = {}
         clips = ctx.out_dir / "clips"
+        audio_dir = ctx.out_dir / "audio"
         scenes = []
         for i, s in enumerate(ep.get("scenes", []), 1):
             n = int(s.get("scene_number", i))
@@ -260,6 +277,11 @@ def build_editor_router(bus: EventBus, cfg: PipelineConfig,
                 "clip": _artifact_url(clips / f"scene_{n:02d}.mp4", ctx),
                 "frame": _artifact_url(ctx.out_dir / "frames" / f"scene_{n:02d}.png",
                                        ctx),
+                # звук диалогов сцены отдельным файлом (плеер в инспекторе)
+                "audio": _artifact_url(audio_dir / f"scene_{n:02d}.wav", ctx),
+                # титры сцены: флажок вкл/выкл и per-scene размер (None = глобальный)
+                "subtitles": bool(s.get("subtitles", True)),
+                "subtitles_size": s.get("subtitles_size") or None,
                 "shot_clip_urls": [],   # legacy
                 "shots": shots,
                 "custom_plan": bool(plan.get("shots")),
@@ -280,6 +302,7 @@ def build_editor_router(bus: EventBus, cfg: PipelineConfig,
             "voiced": _artifact_url(ctx.voiced_video(), ctx),
             "srt": _artifact_url(ctx.out_dir / f"episode_{ctx.episode_number:03d}.srt",
                                  ctx),
+            "preview": _artifact_url(ctx.out_dir / "preview.png", ctx),
             "has_timing": timing != {},
             "scenes": scenes,
             "busy": runner.busy(),
@@ -416,6 +439,39 @@ def build_editor_router(bus: EventBus, cfg: PipelineConfig,
         if not ok:
             raise HTTPException(409, msg)
         return {"ok": True, "message": msg}
+
+    # ------------------------------------------------------- превью-обложка
+
+    @r.post("/episodes/{number}/preview")
+    def api_preview(number: int, body: PreviewBody):
+        """Превью-обложка ролика (9:16): кадр сцены + затемнение + текст.
+
+        Текст (заголовок/хук) пишется прямо на обложку — то, что видит
+        зритель в ленте до нажатия. База — кадр выбранной сцены (по умолчанию
+        первой), при отсутствии кадров — тёмный градиент.
+        """
+        ctx = _ctx(number)
+        frames_dir = ctx.out_dir / "frames"
+        base: Path | None = None
+        if body.scene_number:
+            cand = frames_dir / f"scene_{int(body.scene_number):02d}.png"
+            if cand.exists():
+                base = cand
+        if base is None:
+            for p in sorted(frames_dir.glob("scene_*.png")):
+                base = p
+                break
+        out = ctx.out_dir / "preview.png"
+        from webapp.preview_render import render_preview
+        ok, how = render_preview(base, out, body.text, body.sub,
+                                  int(body.font_size))
+        if not ok:
+            raise HTTPException(500, "превью не отрисовалось: " + how)
+        bus.emit("status", "editor",
+                 f"превью эпизода {number} собрано ({how}, текст: "
+                 f"«{str(body.text)[:40]}…»)")
+        return {"ok": True, "preview": _artifact_url(out, ctx),
+                "renderer": how, "base_frame": (base.name if base else None)}
 
     # ------------------------------------------------------------ сборка
 
