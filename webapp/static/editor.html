@@ -142,6 +142,15 @@
   font-size:12.5px;color:var(--text-2);
 }
 
+/* ---------- превью-обложка ---------- */
+.pv-box{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
+.pv-box .pv-img{flex:0 0 96px;aspect-ratio:9/16;border-radius:var(--r-md);
+  border:1px solid var(--line-1);overflow:hidden;background:var(--bg-inset);
+  display:flex;align-items:center;justify-content:center;color:var(--text-3);
+  font-size:10.5px;text-align:center;padding:4px}
+.pv-box .pv-img img{width:100%;height:100%;object-fit:cover;display:block}
+.pv-form{flex:1 1 160px;min-width:150px}
+
 /* ---------- мобильная верстка ---------- */
 @media(max-width:640px){
   #dialogueEditor .dlg-line{
@@ -217,6 +226,23 @@
             Скачать
           </a>
         </div>
+        <hr style="border:none;border-top:1px solid var(--line-1);margin:14px 0">
+        <div class="pv-box">
+          <div class="pv-img" id="pvImgWrap"><span id="pvNone">превью нет</span><img id="pvImg" alt="превью-обложка" hidden></div>
+          <div class="pv-form">
+            <div class="fld"><label>Текст на превью</label>
+              <input id="pvTitle" placeholder="заголовок серии"></div>
+            <div class="fld"><label>Подпись (хук)</label>
+              <input id="pvSub" placeholder="необязательно"></div>
+            <div class="fld"><label>Размер текста, px</label>
+              <input id="pvSize" type="number" min="24" max="96" step="4" value="56"></div>
+            <button id="btnPreview" class="btn btn--sm btn--primary" style="margin-top:4px">
+              <svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 17l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>
+              Сгенерировать превью
+            </button>
+          </div>
+        </div>
+        <a id="pvDownload" class="btn btn--ghost btn--block" hidden download style="margin-top:10px">Скачать превью</a>
       </div>
     </section>
   </aside>
@@ -324,8 +350,12 @@ async function api(path, method, body) {
   }
   return r.json();
 }
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g,
-  (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const QT = String.fromCharCode(34);          // «"» — без литеральной кавычки в исходнике
+const esc = (s) => String(s ?? "")
+  .split("&").join("&amp;")
+  .split("<").join("&lt;")
+  .split(">").join("&gt;")
+  .split(QT).join("&quot;");
 const fmtTime = (ts) => new Date(ts * 1000).toLocaleTimeString("ru-RU");
 function toast(msg, ok = true) {
   const t = $("#toast");
@@ -399,6 +429,12 @@ async function openEpisode(n, opts) {
     renderEpisodes();
     renderTimeline();
     renderFinal();
+    if (!auto) {
+      // ручное открытие: поля превью начинаются заново с дефолтов эпизода
+      $("#pvTitle").value = "";
+      $("#pvSub").value = "";
+    }
+    renderPreviewUI();
     if (CURRENT.scenes.length) {
       if (!auto) {
         SELECTED_SCENE = null;
@@ -450,7 +486,9 @@ function renderTimeline() {
         </div>
         <div class="chips">
           <span class="chip ${s.clip ? "chip--ok" : ""}" title="клип сцены"><span class="dot"></span>клип</span>
+          <span class="chip ${s.audio ? "chip--ok" : ""}" title="аудио диалогов сцены"><span class="dot"></span>звук</span>
           <span class="chip ${s.custom_plan ? "chip--accent" : ""}" title="свой план шотов">шоты</span>
+          ${s.subtitles === false ? '<span class="chip" title="титры сцены выключены">без титров</span>' : ""}
         </div>
       </div>
     </div>`).join("");
@@ -486,6 +524,48 @@ function renderFinal() {
   }
 }
 
+/* превью-обложка: картинка + дефолты текста (заголовок/хук эпизода) */
+function renderPreviewUI() {
+  if (!CURRENT) return;
+  if (!$("#pvTitle").value) $("#pvTitle").value = CURRENT.title || "";
+  if (!$("#pvSub").value) $("#pvSub").value = CURRENT.hook || "";
+  const img = $("#pvImg");
+  const none = $("#pvNone");
+  const dl = $("#pvDownload");
+  if (CURRENT.preview) {
+    img.src = CURRENT.preview + "?t=" + Date.now();   // перегенерация — картинка свежая
+    img.hidden = false;
+    none.hidden = true;
+    dl.href = CURRENT.preview;
+    dl.setAttribute("download", "");
+    dl.hidden = false;
+  } else {
+    img.hidden = true;
+    none.hidden = false;
+    dl.hidden = true;
+  }
+}
+
+$("#btnPreview").addEventListener("click", async () => {
+  if (!CURRENT) return;
+  const btn = $("#btnPreview");
+  btn.disabled = true;
+  try {
+    const r = await api(`/api/editor/episodes/${CURRENT.episode_number}/preview`,
+                        "POST", {
+      text: $("#pvTitle").value.trim() || CURRENT.title || "",
+      sub: $("#pvSub").value.trim(),
+      font_size: parseInt($("#pvSize").value, 10) || 56,
+      scene_number: null,
+    });
+    toast(`превью собрано (${r.renderer}); база: ${r.base_frame || "фон"}`);
+    CURRENT.preview = r.preview;
+    $("#pvTitle").value = ""; $("#pvSub").value = "";   // снова подставятся дефолты
+    renderPreviewUI();
+  } catch (e) { toast(e.message, false); }
+  finally { btn.disabled = false; }
+});
+
 /* ------------------------------------------------------------ сцена */
 function selectScene(n) {
   SELECTED_SCENE = n;
@@ -503,7 +583,8 @@ function sceneOf(n) {
 
 function sceneSignature(s) {
   if (!s) return "";
-  return JSON.stringify([s.clip, s.frame, s.dialogue_seconds, s.start, s.end,
+  return JSON.stringify([s.clip, s.frame, s.audio, s.subtitles, s.subtitles_size,
+    s.dialogue_seconds, s.start, s.end,
     s.dialogue, s.location, s.time_of_day, s.action, s.characters,
     s.shots, s.custom_plan]);
 }
@@ -577,7 +658,12 @@ function renderInspector() {
     </div>
 
     <div class="tabpane" data-pane="scene">
-      <div class="grid-2">
+      <div class="fld"><label>Звук диалогов сцены</label>
+        ${s.audio
+          ? `<audio id="sceneAudio" controls preload="none" src="${s.audio}" style="width:100%"></audio>`
+          : `<div class="hint">аудио нет — запустите звуковой контур «аудио» ниже;</div>`}
+      </div>
+      <div class="grid-2" style="margin-top:10px">
         <div class="fld"><label>Локация</label>
           <input id="fldLocation" value="${esc(s.location)}"></div>
         <div class="fld"><label>Время суток</label>
@@ -587,6 +673,20 @@ function renderInspector() {
         <textarea id="fldAction" rows="3">${esc(s.action)}</textarea></div>
       <div class="fld"><label>Персонажи (через запятую)</label>
         <input id="fldChars" value="${esc((s.characters || []).join(", "))}"></div>
+      <div class="grid-2" style="margin-top:10px;align-items:end">
+        <label class="check" style="margin:0">
+          <input id="fldSubs" type="checkbox" ${s.subtitles === false ? "" : "checked"}>
+          <span>титры сцены</span>
+        </label>
+        <div class="fld" style="margin:0">
+          <label>Размер титров, px</label>
+          <input id="fldSubsSize" type="number" min="8" max="72" step="1"
+            placeholder="глобальный" value="${s.subtitles_size || ""}">
+        </div>
+      </div>
+      <div class="hint" style="margin-top:6px">Титры: флажок вкл/выкл — на эту
+        сцену; пустой размер — глобальный из пульта («Титры и музыка»).
+        Применяется при сборке выпуска (вжигание в ролик).</div>
     </div>
 
     <div class="tabpane" data-pane="dialogue" ${ACTIVE_TAB !== "dialogue" ? "hidden" : ""}>
@@ -815,6 +915,7 @@ function collectScene(s) {
     line: r.querySelector("textarea").value.trim(),
     emotion: r.querySelector(".emo").value,
   })).filter(d => d.character && d.line);
+  const subsSize = parseInt($("#fldSubsSize").value, 10);
   return {
     scene_number: s.scene_number,
     location: $("#fldLocation").value,
@@ -825,6 +926,8 @@ function collectScene(s) {
     dialogue,
     visual_prompt: s.visual_prompt || "",
     shot_notes: s.shot_notes || "",
+    subtitles: $("#fldSubs").checked,
+    subtitles_size: (subsSize && subsSize >= 8) ? subsSize : null,
   };
 }
 
@@ -920,8 +1023,10 @@ async function refreshModeBadge() {
     $("#modeBadge").hidden = !st.mock;
     const mb = $("#modelBadge");
     if (st.models) {
-      const s = st.models.script || "";
-      const d = st.models.dialogue || "";
+      // резолв наследования: пустое поле контура = paths.model
+      const def = (st.paths && st.paths.model) || "";
+      const s = st.models.script || def;
+      const d = st.models.dialogue || def;
       const same = (!s || !d) ? null : (s === d ? s : null);
       mb.textContent = "LLM: " + (same || (s + " / " + d));
       mb.title = "модели LLM-контуров: сценарий — " + (s || "paths.model") +
