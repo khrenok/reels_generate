@@ -26,6 +26,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "max_episode_seconds": 190,
         # вжигать субтитры в картинку (рилсы без звуковой дорожки не показывают mov_text)
         "burn_subtitles": True,
+        # размер шрифта вжатых титров, px (per-scene override — в сцене эпизода)
+        "subtitles_size": 18,
         # движок озвучки: auto | silero | chatterbox (см. VOICES_GUIDE.md)
         "engine": "auto",
         # не пропускать серии длиннее лимита (аналог -AllowLongEpisodes в start.ps1)
@@ -52,15 +54,28 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         "script": "",
         "dialogue": "",
     },
+    # фоновая музыка на общей аудиодорожке выпуска (мешается в Монтажёром):
+    # file — путь от корня проекта (mp3/wav/ogg/m4a), громкость 0..1
+    "music": {
+        "enabled": False,
+        "file": "",
+        "volume": 0.25,
+    },
     "modules": {
         "script":   {"enabled": True,  "args": {"episodes": 1}},
         "dialogue": {"enabled": False, "args": {"mode": "polish"}},
         "audio":    {"enabled": True,  "args": {}},
         "image":    {"enabled": True,  "args": {
+            # workflow кадров: '' = наследует paths.image_workflow; выбор —
+            # прямо в карточке модуля пульта (/api/workflows)
+            "workflow": "",
             "frame_width": 704, "frame_height": 1280,
             "lora_strength": 0.9, "multi_lora": "inpaint", "inpaint_denoise": 1.0,
         }},
         "video":    {"enabled": True,  "args": {
+            # workflow видео (I2V): '' = наследует paths.workflow; выбор —
+            # прямо в карточке модуля пульта (/api/workflows)
+            "workflow": "",
             "width": 704, "height": 1280, "steps": 0, "shots": True, "max_wait": 1800,
         }},
     },
@@ -136,6 +151,38 @@ class PipelineConfig:
         """Выбран ли для контура своя модель (не наследование paths.model)."""
         return bool(str(self.data.get("models", {}).get(contour, "") or "").strip())
 
+    # --- музыка выпуска ---
+
+    def music_settings(self) -> dict:
+        """Фоновая музыка: {enabled, file, volume} из settings.json."""
+        m = dict(self.data.get("music", {}))
+        m.setdefault("enabled", False)
+        m.setdefault("file", "")
+        m.setdefault("volume", 0.25)
+        m["enabled"] = bool(m["enabled"])
+        m["file"] = str(m["file"] or "").strip()
+        try:
+            m["volume"] = min(1.0, max(0.02, float(m["volume"])))
+        except (TypeError, ValueError):
+            m["volume"] = 0.25
+        return m
+
+    def music_path(self) -> Path | None:
+        """Путь к файлу музыки (относительно корня) или None, если не задан/нет файла."""
+        m = self.music_settings()
+        if not m["enabled"] or not m["file"]:
+            return None
+        p = self.root() / m["file"]
+        return p if p.is_file() else None
+
+    def set_music(self, enabled: bool, file: str, volume: float) -> None:
+        self.data["music"] = {
+            "enabled": bool(enabled),
+            "file": str(file or "").strip(),
+            "volume": min(1.0, max(0.02, float(volume or 0.25))),
+        }
+        self.save()
+
     def save(self):
         self.path.write_text(
             json.dumps(self.data, ensure_ascii=False, indent=2), encoding="utf-8"
@@ -151,6 +198,19 @@ class PipelineConfig:
 
     def module_args(self, module_id: str) -> dict:
         return dict(self.module_block(module_id).get("args", {}))
+
+    def module_workflow(self, module_id: str, paths_key: str,
+                        default_file: str) -> str:
+        """Имя workflow-файла модуля ('video' | 'image').
+
+        Приоритет: выбор из пульта (modules.<id>.args.workflow) ->
+        наследование paths.<paths_key>. Пусто и там и там — дефолт фермы.
+        """
+        chosen = str(self.module_args(module_id).get("workflow", "") or "").strip()
+        if chosen:
+            return chosen
+        inherited = str(self.paths.get(paths_key, "") or "").strip()
+        return inherited or default_file
 
     def set_module(self, module_id: str, enabled: bool | None = None,
                    args: dict | None = None):
