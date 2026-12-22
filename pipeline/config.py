@@ -43,8 +43,8 @@ DEFAULT_SETTINGS: dict[str, Any] = {
         # здесь же живёт выбор модели видео-модели (generate_video.py берёт её
         # из workflow-файла, поэтому model в paths — только про LLM)
         "model": "t-tech/T-pro-it-2.1:q4_K_M",
-        "workflow": "workflow_api.json",
-        "image_workflow": "image_workflow_api.json",
+        "workflow": "workflows/workflow_api.json",
+        "image_workflow": "workflows/image_workflow_api.json",
     },
     # выбор модели для LLM-контуров из пульта, чтобы не лазить в скрипты:
     #   script  — контур 1 (generate_episode.py): сценарий эпизода
@@ -90,6 +90,27 @@ def _deep_merge(base: dict, override: dict) -> dict:
         else:
             out[k] = v
     return out
+
+
+def resolve_workflow_path(root: Path, name: str) -> Path:
+    """Путь к workflow-файлу: канонически файлы лежат в workflows/, но
+    поддерживаем и легаси-раскладку в корне (старые фермы, сгенерированные
+    settings.json, выборы из пульта). Порядок поиска:
+      как задано -> корень/<имя файла> -> workflows/<имя файла>.
+    Ничего не нашлось — возвращаем как задано (ошибка покажет честный путь)."""
+    root = Path(root)
+    p = Path(str(name or "").strip())
+    if not str(p) or str(p) == ".":
+        return root / "workflows"
+    if p.is_absolute():
+        return p
+    if (root / p).exists():
+        return root / p
+    if (root / p.name).exists():
+        return root / p.name
+    if (root / "workflows" / p.name).exists():
+        return root / "workflows" / p.name
+    return root / p
 
 
 class PipelineConfig:
@@ -204,7 +225,8 @@ class PipelineConfig:
         """Имя workflow-файла модуля ('video' | 'image').
 
         Приоритет: выбор из пульта (modules.<id>.args.workflow) ->
-        наследование paths.<paths_key>. Пусто и там и там — дефолт фермы.
+        наследование paths.<paths_key>. Пусто и там и там — дефолт фермы
+        (workflows/<name>, корень — легаси).
         """
         chosen = str(self.module_args(module_id).get("workflow", "") or "").strip()
         if chosen:
@@ -255,8 +277,6 @@ class ModuleContext:
     episode_path: Path
     out_dir: Path
     timing_path: Path
-    workflow_path: Path
-    image_workflow_path: Path
     artifacts: dict = field(default_factory=dict)
 
     @classmethod
@@ -269,8 +289,6 @@ class ModuleContext:
             episode_path=root / "episodes" / f"ep{number:03d}.json",
             out_dir=root / "output" / f"ep{number:03d}",
             timing_path=root / "output" / f"ep{number:03d}" / "timing.json",
-            workflow_path=root / "workflow_api.json",
-            image_workflow_path=root / "image_workflow_api.json",
         )
 
     # --- помощники над данными эпизода ---

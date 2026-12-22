@@ -11,7 +11,7 @@
 
 from __future__ import annotations
 
-from ..config import ModuleContext
+from ..config import ModuleContext, resolve_workflow_path
 from .base import BaseModule, ModuleResult, ModuleStatus, find_spec_ok
 
 
@@ -42,11 +42,11 @@ class VideoModule(BaseModule):
                                 f"нет файла эпизода: {ctx.episode_path.name}")
         # workflow видео: выбор внутри модуля (пульт) или наследование paths.workflow
         vw_name = self.cfg.module_workflow("video", "workflow",
-                                           "workflow_api.json")
-        vw_path = ctx.root / vw_name
+                                           "workflows/workflow_api.json")
+        vw_path = resolve_workflow_path(ctx.root, vw_name)
         if not vw_path.exists():
             return ModuleResult(False, ModuleStatus.ERROR,
-                                f"нет видео-workflow: {vw_name}")
+                                f"нет видео-workflow: {vw_name} (workflows/ или корень)")
         self._log(f"видео-workflow: {vw_name} "
                   + ("(выбор из пульта)" if str(self.cfg.module_args("video")
                     .get("workflow", "") or "").strip() else "(наследует paths.workflow)"))
@@ -56,11 +56,11 @@ class VideoModule(BaseModule):
         # кадровый workflow тот же, что выбирает модуль картинок (прогрев кэша
         # должен идти по одинаковым файлам — и image-контур, и видео-контур)
         iw_name = self.cfg.module_workflow("image", "image_workflow",
-                                           "image_workflow_api.json")
-        iw_path = ctx.root / iw_name
+                                           "workflows/image_workflow_api.json")
+        iw_path = resolve_workflow_path(ctx.root, iw_name)
         if not iw_path.exists():
             return ModuleResult(False, ModuleStatus.ERROR,
-                                f"нет кадрового workflow: {iw_name}")
+                                f"нет кадрового workflow: {iw_name} (workflows/ или корень)")
 
         args = [
             "--episode", str(ctx.episode_path),
@@ -177,7 +177,7 @@ class VideoModule(BaseModule):
                     kind = sh.get("kind", "shot")
                     cmd = ["ffmpeg", "-y", "-f", "lavfi",
                            "-i", f"color=c=0x101820:s={704}x{1280}:r={fps}:d={dur:.2f}",
-                           "-vf", (f"drawtext=text='shot {si + 1} [{kind}] "
+                           "-vf", (f"drawtext=text='shot {si + 1} [{kind}] '
                                    f"{frames}f':fontsize=30:fontcolor=white:"
                                    "x=(w-text_w)/2:y=(h-text_h)/2"),
                            "-pix_fmt", "yuv420p", str(target)]

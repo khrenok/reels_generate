@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import json
 
-from ..config import ModuleContext
+from ..config import ModuleContext, resolve_workflow_path
 from .base import BaseModule, ModuleResult, ModuleStatus, find_spec_ok
 
 
@@ -53,11 +53,11 @@ class ImageModule(BaseModule):
         # paths.image_workflow — кэш кадров прогревается тем же файлом,
         # что выберет и видео-контур
         iw_name = self.cfg.module_workflow("image", "image_workflow",
-                                           "image_workflow_api.json")
-        iw_path = ctx.root / iw_name
+                                           "workflows/image_workflow_api.json")
+        iw_path = resolve_workflow_path(ctx.root, iw_name)
         if not iw_path.exists():
             return ModuleResult(False, ModuleStatus.ERROR,
-                                f"нет кадрового workflow: {iw_name}")
+                                f"нет кадрового workflow: {iw_name} (workflows/ или корень)")
         chosen = bool(str(self.cfg.module_args("image")
                           .get("workflow", "") or "").strip())
         self._log(f"кадровый workflow: {iw_name} "
