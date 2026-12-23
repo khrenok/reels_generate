@@ -107,6 +107,39 @@
   box-shadow:0 0 0 3px var(--accent-soft)}
 .modelfield input::placeholder{color:var(--text-3)}
 .panel__head .panel__meta.is-down{color:var(--err)}
+
+/* ---------- сценарий: шаблон и диалог эпизода ---------- */
+.tplfield{margin:0 0 var(--sp-3)}
+.tplfield>label{display:block;font:600 11px/1 var(--font-sans);color:var(--text-2);
+  margin-bottom:6px;letter-spacing:.02em;text-transform:uppercase}
+.tplfield select{
+  width:100%;font:500 12px/1.3 var(--font-mono);color:var(--text-1);
+  background:var(--bg-inset);border:1px solid var(--line-2);border-radius:var(--r-sm);
+  padding:7px 9px;cursor:pointer;appearance:auto}
+.tplfield select:focus{outline:none;border-color:var(--accent);
+  box-shadow:0 0 0 3px var(--accent-soft)}
+.tplfield select:disabled{opacity:.55;cursor:default}
+
+.runmode{display:flex;flex-direction:column;gap:5px;align-items:flex-start;padding:2px 0 6px}
+.runmode__lbl{display:flex;gap:8px;align-items:center;
+  font:600 12.5px/1 var(--font-sans);color:var(--text-1)}
+.runmode__hint{font-size:11px;color:var(--text-3);line-height:1.45}
+
+.scn{border:1px solid var(--line-1);border-radius:var(--r-md);padding:10px 12px;
+  margin-bottom:10px;background:var(--bg-inset)}
+.scn__head{display:flex;gap:8px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.scn__num{font:600 11px/1 var(--font-mono);color:var(--accent);text-transform:uppercase;
+  letter-spacing:.03em}
+.scn__loc{font-size:11.5px;color:var(--text-3)}
+.scn__action{font-size:13px;color:var(--text-1);line-height:1.55;margin-bottom:6px}
+.scn__line{display:flex;gap:8px;font-size:12.5px;line-height:1.5;margin-bottom:3px}
+.scn__who{font:600 12px/1.5 var(--font-sans);color:var(--accent);flex:none;min-width:64px}
+.scn__say{color:var(--text-2)}
+.epfiles{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}
+.epfiles code{font:500 11px/1.4 var(--font-mono);color:var(--text-2);
+  background:var(--bg-inset);border:1px solid var(--line-2);border-radius:var(--r-sm);
+  padding:3px 8px}
+.epfiles code.is-miss{opacity:.5}
 </style>
 </head>
 <body>
@@ -151,6 +184,31 @@
       <div class="panel__head"><h2>Эпизоды</h2>
         <span class="panel__meta" id="episodesMeta"></span></div>
       <div class="panel__body" id="episodes"><div class="empty">загрузка…</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head"><h2>Сценарий</h2>
+        <span class="panel__meta" id="tplMeta"></span></div>
+      <div class="panel__body">
+        <div class="tplfield">
+          <label for="tplFile">Шаблон сценария</label>
+          <select id="tplFile" title="файл-шаблон сериала: из него создаётся рабочая bible (story_bible.json), из неё растут новые эпизоды"></select>
+        </div>
+        <button id="btnTplApply" class="btn btn--block"
+          title="копия выбранного файла станет рабочим шаблоном story_bible_template.json (бэкап старого — в backups/)">
+          <svg class="i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+          Подключить шаблон
+        </button>
+        <button id="btnTplEdit" class="btn btn--ghost btn--block" style="margin-top:8px"
+          title="посмотреть/править story_bible_template.json — входную точку сериала">
+          <svg class="i" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          Шаблон: посмотреть / править
+        </button>
+        <div class="hint" style="margin-top:10px">
+          Новый эпизод (галочка в прогоне) растёт из шаблона: если рабочей библии
+          нет, она создаётся копией <code>story_bible_template.json</code>.
+        </div>
+      </div>
     </section>
 
     <section class="panel">
@@ -199,10 +257,17 @@
             <label for="epNum">№ эпизода</label>
             <input id="epNum" type="number" min="1" step="1" placeholder="пусто — следующий по библии">
           </div>
-          <label class="check" style="margin:0 0 4px">
-            <input id="newEpisode" type="checkbox">
-            <span>новый эпизод — сгенерировать сценарий, если файла нет</span>
-          </label>
+          <div class="runmode">
+            <span class="runmode__lbl">
+              <label class="switch" style="margin:0"
+                title="если файла сценария нет — сгенерировать его из шаблона/библии (generate_episode.py)">
+                <input id="newEpisode" type="checkbox">
+                <span class="knob"></span>
+              </label>
+              новый эпизод
+            </span>
+            <span class="runmode__hint">сценарий по шаблону, если файла нет</span>
+          </div>
           <button id="btnRun" class="btn btn--primary btn--lg">
             <svg class="i" viewBox="0 0 24 24"><path d="M6 4.5l12 7.5-12 7.5z"/></svg>
             Запустить пайплайн
@@ -274,6 +339,50 @@
   </div>
 </dialog>
 
+<dialog id="dlgTemplate">
+  <div class="dlg__head">
+    <svg class="i" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h6M9 11h6"/></svg>
+    <h3>Шаблон сценария (story_bible_template.json)</h3>
+  </div>
+  <div class="dlg__body">
+    <div class="dlg__note">
+      Входная точка сериала: персонажи (внешность, LoRA, голоса), стиль, правила
+      мира. Рабочая bible создаётся копией шаблона и накапливает память сериала
+      по мере выпуска эпизодов. Перед сохранением кладётся бэкап в backups/.
+    </div>
+    <textarea id="templateText" spellcheck="false" style="height:56vh"></textarea>
+    <div class="errtext" id="templateErr"></div>
+  </div>
+  <div class="dlg__foot">
+    <button id="templateCancel" class="btn btn--ghost">Отмена</button>
+    <button id="templateSave" class="btn btn--primary">Сохранить шаблон</button>
+  </div>
+</dialog>
+
+<dialog id="dlgEpisode">
+  <div class="dlg__head">
+    <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+    <h3 id="episodeDlgTitle">Сценарий эпизода</h3>
+  </div>
+  <div class="dlg__body">
+    <div id="episodeView"></div>
+    <div class="epfiles" id="episodeFiles"></div>
+    <div class="dlg__note" id="episodeNote"></div>
+    <details style="margin-top:8px">
+      <summary class="hint" style="cursor:pointer">правка сценария вручную (JSON)</summary>
+      <textarea id="episodeText" spellcheck="false" style="height:38vh;margin-top:6px"></textarea>
+      <div class="errtext" id="episodeErr"></div>
+      <button id="episodeSave" class="btn btn--primary" style="margin-top:8px">Сохранить сценарий</button>
+    </details>
+  </div>
+  <div class="dlg__foot">
+    <button id="episodeClose" class="btn btn--ghost">Закрыть</button>
+    <a id="episodeEditorLink" class="btn btn--ghost" href="/editor">В монтажную</a>
+    <button id="episodeResume" class="btn btn--primary"
+      title="запустить цепь для этого эпизода (готовые модули можно выключить карточками)">Продолжить с этого эпизода</button>
+  </div>
+</dialog>
+
 <script>
 "use strict";
 const $ = (s) => document.querySelector(s);
@@ -281,6 +390,8 @@ let STATE = null;
 let MODULES = {};
 let SELECTED_EP = null;
 let CONSOLE_LINES = 0;
+let EP_FIELD_TOUCHED = false;   // поле «№ эпизода» правили руками — авто-подстановку не делаем
+$("#epNum").addEventListener("input", () => { EP_FIELD_TOUCHED = true; });
 
 const ICON_OK = '<svg class="i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>';
 const ICON_ALERT = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3l9.5 17H2.5z"/><path d="M12 10v5M12 18.2v.3"/></svg>';
@@ -322,6 +433,12 @@ async function refresh() {
     $("#nextHint").textContent = STATE.next_episode
       ? ("следующий по библии: №" + STATE.next_episode + " (пустое поле = он)")
       : "библия не найдена — создайте story_bible.json";
+    if (STATE.runner && STATE.runner.target_episode && !EP_FIELD_TOUCHED
+        && !$("#epNum").value) {
+      $("#epNum").value = STATE.runner.target_episode;
+      $("#nextHint").textContent += " · поле подставлено из последнего прогона: эп. "
+        + STATE.runner.target_episode;
+    }
     renderModeToggle();
   } catch (e) {
     $("#statusText").textContent = "пульт недоступен: " + e.message;
@@ -637,6 +754,54 @@ $("#btnSaveModels").addEventListener("click", async () => {
   } catch (err) { $("#runMessage").textContent = err.message; }
 });
 
+/* ------------------------------------------------------------ шаблон сценария */
+let TEMPLATE = null;   // последний ответ /api/template
+
+async function loadTemplates() {
+  try {
+    TEMPLATE = await api("/api/template");
+    renderTemplates();
+  } catch (e) { /* пульт недоступен — панель останется пустой */ }
+}
+
+function renderTemplates() {
+  if (!TEMPLATE) return;
+  const sel = $("#tplFile");
+  const files = TEMPLATE.files || [];
+  sel.innerHTML = files.map(f => `<option value="${esc(f)}">${esc(f)}</option>`).join("");
+  if (files.includes("story_bible_template.json")) sel.value = "story_bible_template.json";
+  $("#tplMeta").textContent = (TEMPLATE.exists ? "подключён" : "шаблона нет")
+    + (files.length > 1 ? " · файлов: " + files.length : "");
+  sel.disabled = files.length < 2;   // переключать нечего — единственный шаблон
+}
+
+$("#btnTplApply").addEventListener("click", async () => {
+  try {
+    await api("/api/template", "POST", {file: $("#tplFile").value});
+    await loadTemplates();
+    $("#runMessage").textContent =
+      "шаблон подключён: story_bible_template.json (бэкап старого в backups/)";
+  } catch (err) { $("#runMessage").textContent = err.message; }
+});
+
+$("#btnTplEdit").addEventListener("click", async () => {
+  try {
+    TEMPLATE = await api("/api/template");
+    $("#templateText").value = TEMPLATE.content;
+    $("#templateErr").textContent = "";
+    $("#dlgTemplate").showModal();
+  } catch (err) { alert(err.message); }
+});
+$("#templateCancel").addEventListener("click", () => $("#dlgTemplate").close());
+$("#templateSave").addEventListener("click", async () => {
+  try {
+    await api("/api/template/save", "POST", {content: $("#templateText").value});
+    $("#dlgTemplate").close();
+    $("#runMessage").textContent =
+      "шаблон сценария сохранён (story_bible_template.json, бэкап в backups/)";
+  } catch (err) { $("#templateErr").textContent = err.message; }
+});
+
 /* ------------------------------------------------------------ эпизоды */
 function renderEpisodes() {
   const box = $("#episodes");
@@ -676,12 +841,90 @@ async function loadEpisode(n) {
   try {
     const d = await api(`/api/episodes/${n}`);
     const t = d.timing || {};
+    openEpisodeDialog(n, d);
     $("#runMessage").textContent =
-      `эп. ${n} «${d.episode.title || ""}»: сцен ${(d.episode.scenes || []).length}` +
-      (t.total_seconds ? `, хронометраж ${t.total_seconds} c` : "") +
-      " — правка сцен в монтажной (/editor)";
+      `эп. ${n} «${d.episode.title || ""}": сцен ${(d.episode.scenes || []).length}` +
+      (t.total_seconds ? `, хронометраж ${t.total_seconds} c` : "");
   } catch (err) { $("#runMessage").textContent = err.message; }
 }
+
+/* просмотр сценария: сцены, реплики, файлы выпуска, ручная правка JSON */
+let EPISODE_N = null;
+
+function openEpisodeDialog(n, d) {
+  EPISODE_N = n;
+  const ep = d.episode || {};
+  $("#episodeDlgTitle").textContent =
+    `Сценарий эп. ${n} — ${ep.title || "без названия"}`;
+  const scenes = ep.scenes || [];
+  let html = "";
+  if (ep.hook) html += `<div class="scn__action" style="margin-bottom:10px">`
+    + `<b>Хук:</b> ${esc(ep.hook)}</div>`;
+  scenes.forEach(s => {
+    const lines = (s.dialogue || []).map(dl =>
+      `<div class="scn__line"><span class="scn__who">${esc(dl.character || "?")}</span>`
+      + `<span class="scn__say">${esc(dl.line || "")}</span></div>`).join("");
+    html += `<div class="scn">
+      <div class="scn__head">
+        <span class="scn__num">сцена ${s.scene_number ?? "?"}</span>
+        <span class="scn__loc">${esc([s.location, s.time_of_day].filter(Boolean).join(", "))}</span>
+      </div>
+      <div class="scn__action">${esc(s.action || "")}</div>${lines}
+    </div>`;
+  });
+  if (ep.cliffhanger)
+    html += `<div class="scn__action" style="margin-top:4px">`
+      + `<b>Клиффхэнгер:</b> ${esc(ep.cliffhanger)}</div>`;
+  $("#episodeView").innerHTML = html || `<div class="empty">сцен нет</div>`;
+
+  const f = d.files || {};
+  const pad = String(n).padStart(3, "0");
+  $("#episodeFiles").innerHTML =
+    `<code>episodes/ep${pad}.json</code>`
+    + (f.timing ? `<code>output/ep${pad}/timing.json</code>`
+                : `<code class="is-miss">timing.json нет</code>`)
+    + (f.voiced ? `<code>озвучан</code>` : `<code class="is-miss">не озвучан</code>`)
+    + (f.final ? `<code>финал собран</code>` : `<code class="is-miss">финала нет</code>`)
+    + ((d.out_files || []).length
+      ? `<code title="output/ep${pad}: ${esc((d.out_files || []).join(", "))}">output: ${d.out_files.length} файлов</code>` : "");
+
+  $("#episodeNote").textContent =
+    "Сценарий — вход всех модулей: реплики и озвучка читают dialogue, кадры — "
+    + "visual_prompt и shot_notes, видео — сцены и timing.json, монтажёр — всё сразу. "
+    + "Правьте JSON ниже, в монтажной (/editor) или в файле episodes/ep" + pad
+    + ".json — после правки перезапустите нужный модуль кнопкой «Тест» на карточке.";
+  $("#episodeText").value = JSON.stringify(ep, null, 2);
+  $("#episodeErr").textContent = "";
+  $("#dlgEpisode").showModal();
+}
+
+$("#episodeClose").addEventListener("click", () => $("#dlgEpisode").close());
+
+$("#episodeResume").addEventListener("click", async () => {
+  if (EPISODE_N == null) return;
+  try {
+    const r = await api("/api/pipeline/start", "POST",
+      {episode_number: EPISODE_N, new_episode: false});
+    $("#dlgEpisode").close();
+    $("#epNum").value = EPISODE_N;
+    $("#runMessage").textContent = r.message
+      + " — готовые модули можно выключить карточками, цепь продолжится с эп. "
+      + EPISODE_N;
+  } catch (err) { $("#episodeErr").textContent = err.message; }
+});
+
+$("#episodeSave").addEventListener("click", async () => {
+  if (EPISODE_N == null) return;
+  try {
+    await api(`/api/episodes/${EPISODE_N}`, "POST",
+      {content: $("#episodeText").value});
+    $("#episodeErr").textContent = "";
+    const d = await api(`/api/episodes/${EPISODE_N}`);   // перерисовать вид
+    openEpisodeDialog(EPISODE_N, d);
+    $("#runMessage").textContent =
+      `эп. ${EPISODE_N}: сценарий сохранён (бэкап в backups/)`;
+  } catch (err) { $("#episodeErr").textContent = err.message; }
+});
 
 /* ------------------------------------------------------------ консоль */
 function appendLine(ev) {
@@ -706,7 +949,7 @@ $("#btnClear").addEventListener("click", () => { $("#console").innerHTML = ""; }
 function wsConnect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => { $("#statusText").textContent = "поток: живой"; refresh(); loadModels(); loadWorkflows(); };
+  ws.onopen = () => { $("#statusText").textContent = "поток: живой"; refresh(); loadModels(); loadWorkflows(); loadTemplates(); };
   ws.onmessage = (m) => {
     try { appendLine(JSON.parse(m.data)); } catch (e) {}
     try {
@@ -761,6 +1004,7 @@ $("#bibleSave").addEventListener("click", async () => {
 refresh();
 loadModels();
 loadWorkflows();
+loadTemplates();
 wsConnect();
 </script>
 </body>

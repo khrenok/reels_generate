@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import shutil
 import time
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -35,7 +36,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from pipeline import EventBus, PipelineConfig, PipelineRunner
-from pipeline.config import list_episodes, next_episode_number
+from pipeline.config import (ModuleContext, list_episodes,
+                            next_episode_number)
 from webapp.editor import build_editor_router
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -143,6 +145,28 @@ class SettingsReplace(BaseModel):
 
 
 class BibleReplace(BaseModel):
+    content: str
+
+
+class TemplateChoice(BaseModel):
+    """POST /api/template — подключить файл шаблона сценария.
+
+    file: имя из списка GET /api/template (копия станет рабочим
+    story_bible_template.json); пустая строка = только посмотреть.
+    """
+
+    file: str = ""
+
+
+class TemplateReplace(BaseModel):
+    """POST /api/template/save — правка JSON шаблона из пульта."""
+
+    content: str
+
+
+class EpisodeSave(BaseModel):
+    """POST /api/episodes/{n} — ручная правка сценария epNNN.json."""
+
     content: str
 
 
@@ -499,12 +523,145 @@ def api_episode(number: int):
         raise HTTPException(404, f"эпизод {number} не найден")
     data = ctx.episode_data()
     timing = ctx.timing_data() or {}
+    out_files: list[str] = []
+    try:
+        out_files = sorted(p.relative_to(ctx.out_dir).as_posix()
+                           for p in ctx.out_dir.iterdir())
+    except Exception:
+        pass
+    files = {
+        "episode": ctx.episode_path.relative_to(ctx.root).as_posix(),
+        "timing": (ctx.timing_path.relative_to(ctx.root).as_posix()
+                   if ctx.timing_path.exists() else None),
+        "final": (ctx.final_video().relative_to(ctx.root).as_posix()
+                  if ctx.final_video().exists() else None),
+        "voiced": (ctx.voiced_video().relative_to(ctx.root).as_posix()
+                   if ctx.voiced_video().exists() else None),
+    }
     return {
         "episode": data,
         "timing": timing,
         "has_final": ctx.final_video().exists(),
         "has_voiced": ctx.voiced_video().exists(),
+        "files": files,
+        "out_files": out_files,
     }
+
+
+@app.post("/api/episodes/{number}")
+def api_episode_save(number: int, body: EpisodeSave):
+    """Ручная правка сценария epNNN.json из пульта (с бэкапом в backups/).
+
+    Сценарий — вход каждого модуля (реплики/озвучка/кадры/видео/монтаж):
+    после правки перезапустите нужный модуль кнопкой «Тест» на карточке.
+    """
+    ctx = ModuleContext.for_episode(cfg.root(), number)
+    if not ctx.episode_path.exists():
+        raise HTTPException(404,
+                            f"эпизод {number} не найден: {ctx.episode_path.name}")
+    try:
+        data = json.loads(body.content)
+        if not isinstance(data, dict) or "scenes" not in data:
+            raise ValueError("в сценарии нет ключа scenes")
+    except (json.JSONDecodeError, ValueError) as e:
+        raise HTTPException(400, f"сценарий не сохранён: {e}")
+    backup = _backup_file(ctx.episode_path, f"ep{number:03d}")
+    ctx.save_episode_data(data)
+    bus.emit("status", "runner",
+             f"ep{number:03d}.json обновлён из пульта (бэкап: {backup})")
+    return {"ok": True}
+
+
+# ------------------------------------------------- шаблон сценария
+
+def _template_files() -> list[str]:
+    """Файлы-шаблоны сценария в корне проекта (*template*.json).
+
+    Рабочий шаблон — story_bible_template.json: его читает generate_episode.py,
+    когда рабочей библии нет (или по --reset).
+    """
+    root = cfg.root()
+    names: set[str] = set()
+    try:
+        for p in root.glob("*template*.json"):
+            if p.is_file():
+                names.add(p.name)
+    except Exception:
+        pass
+    return sorted(names)
+
+
+def _backup_file(path: Path, tag: str) -> str:
+    """Бэкап JSON-файла перед правкой из пульта: backups/<tag>_web_<ts>.json."""
+    backups = cfg.root() / "backups"
+    backups.mkdir(exist_ok=True)
+    stamp = time.strftime("%Y%m%d_%H%M%S")
+    dst = backups / f"{tag}_web_{stamp}.json"
+    dst.write_text(path.read_text(encoding="utf-8"), encoding="utf-8")
+    return str(dst.name)
+
+
+@app.get("/api/template")
+def api_template_get():
+    """Текущий шаблон сценария (JSON) + список файлов-шаблонов проекта."""
+    path = cfg.root() / "story_bible_template.json"
+    content = path.read_text(encoding="utf-8") if path.exists() else ""
+    return {
+        "file": "story_bible_template.json",
+        "exists": path.exists(),
+        "content": content,
+        "files": _template_files(),
+    }
+
+
+@app.post("/api/template")
+def api_template_set(body: TemplateChoice):
+    """Подключить файл-шаблон: копия станет рабочим story_bible_template.json.
+
+    Новые эпизоды растут из рабочей библии (story_bible.json), которая
+    создаётся копией шаблона при первом прогоне; шаблон — входная точка.
+    """
+    if runner.busy():
+        raise HTTPException(409, "прогон идёт — сначала остановите его")
+    chosen = str(body.file or "").strip()
+    known = _template_files()
+    if chosen and chosen not in known:
+        raise HTTPException(400,
+                            f"шаблон «{chosen}» не найден в проекте "
+                            f"(есть: {', '.join(known) or 'никакого'})")
+    if not chosen or chosen == "story_bible_template.json":
+        return {"ok": True, "chosen": chosen or "story_bible_template.json"}
+    root = cfg.root()
+    path = root / "story_bible_template.json"
+    if path.exists():
+        backup = _backup_file(path, "template")
+    else:
+        backup = ""
+    shutil.copy(root / chosen, path)
+    bus.emit("status", "runner",
+             f"шаблон сценария подключён: {chosen} → story_bible_template.json"
+             + (f" (бэкап: {backup})" if backup else ""))
+    return {"ok": True, "chosen": chosen}
+
+
+@app.post("/api/template/save")
+def api_template_save(body: TemplateReplace):
+    """Сохранить правку JSON шаблона из пульта (бэкап в backups/)."""
+    if runner.busy():
+        raise HTTPException(409, "прогон идёт — сначала остановите его")
+    path = cfg.root() / "story_bible_template.json"
+    try:
+        data = json.loads(body.content)
+        if not isinstance(data, dict) or "characters" not in data:
+            raise ValueError("в шаблоне нет ключа characters")
+    except (json.JSONDecodeError, ValueError) as e:
+        raise HTTPException(400, f"шаблон не сохранён: {e}")
+    backup = _backup_file(path, "template") if path.exists() else ""
+    path.write_text(json.dumps(data, ensure_ascii=False, indent=2),
+                    encoding="utf-8")
+    bus.emit("status", "runner", "story_bible_template.json обновлён из пульта"
+             + (f" (бэкап: {backup})" if backup else ""))
+    return {"ok": True}
 
 
 @app.get("/api/logs")
