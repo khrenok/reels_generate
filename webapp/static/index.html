@@ -695,7 +695,7 @@ function appendLine(ev) {
   box.appendChild(ln);
   CONSOLE_LINES += 1;
   const cnt = $("#consoleCnt");
-  if (cnt) { cnt.textContent = String(CONSOLE_LINES); cnt.hidden = false; }
+  if (cnt) cnt.textContent = String(CONSOLE_LINES);
   while (box.children.length > 500) box.removeChild(box.firstChild);
   if ($("#autoscroll").checked) box.scrollTop = box.scrollHeight;
 }
