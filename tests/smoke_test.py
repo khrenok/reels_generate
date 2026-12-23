@@ -11,7 +11,10 @@
      цепочку статусов (running -> done) и создаёт артефакт;
   5. полный прогон цепи режиссёра в mock-режиме: сценарий -> озвучка ->
      кадры -> видео -> монтаж, «эпизод собран»;
-  6. остановка: stop() выставляет флаг и kill() не падает.
+  6. остановка: stop() выставляет флаг и kill() не падает;
+  7. кодировка пайпов движков (регресс фермы: cp1251-пайп ронял print «≤
+     и портил русские логи): обёртка передаёт PYTHONIOENCODING=utf-8,
+     «≤» и русский текст доходят в шину без искажений.
 
 Мок-режим — часть поставки: settings.json -> pipeline.mock=true.
 """
@@ -130,6 +133,51 @@ def main() -> int:
             break
         time.sleep(0.1)
     check("после остановки раннер свободен", not runner.busy())
+
+    print("== 7. кодировка пайпов движков (регресс фермы) ==")
+    # Ферма Windows: движки падали на print «≤» (пайп кодируется cp1251),
+    # а русские логи приходили «?????». Обёртка задаёт дочернему питону
+    # PYTHONIOENCODING=utf-8, движки сами делают reconfigure(errors="replace").
+    from pipeline.modules.base import BaseModule, find_spec_ok
+
+    class ProbeModule(BaseModule):
+        id, title, order = "probe", "Проба", 999
+
+    probe = ProbeModule(bus, cfg)
+    ctx = ModuleContext.for_episode(tmp, 1)
+    seen: list[str] = []
+    bus.subscribe(lambda ev: seen.append(str(getattr(ev, "message", "")))
+                  if getattr(ev, "module", "") == "probe" else None)
+    cfg.data["pipeline"]["mock"] = False      # _run_py в моке только имитирует
+    if find_spec_ok("requests"):
+        # настоящий движок из репо: --help печатает русский текст (и «≈» в
+        # опциях) и выходит ДО сети ComfyUI — до фикса кодировки тот же вызов
+        # падал UnicodeEncodeError на cp1251-пайпе фермы
+        real_engine = Path(__file__).resolve().parent.parent / "generate_video.py"
+        code = probe._run_py(ctx, str(real_engine), ["--help"])
+        check("настоящий generate_video.py --help проходит через пайп",
+              code == 0, f"code={code}")
+        check("русский хелп движка доходит в шину целиком (не «?????»)",
+              any(any("а" <= ch <= "я" for ch in s) for s in seen),
+              f"строк в шине: {len(seen)}")
+    else:
+        check("generate_video.py --help пропущен (нет requests)", True)
+    stub = tmp / "_probe_enc.py"
+    stub.write_text(
+        'import os\n'
+        'print("ENV=" + os.environ.get("PYTHONIOENCODING", "<нет>"))\n'
+        'print("раскадровка: 3 шотов по \u2264 10.0 c")\n'
+        'print("русский текст")\n', encoding="utf-8")
+    seen.clear()
+    code = probe._run_py(ctx, "_probe_enc.py", [])
+    cfg.data["pipeline"]["mock"] = True
+    env_line = next((s for s in seen if s.startswith("ENV=")), "")
+    check("обёртка передаёт движку PYTHONIOENCODING=utf-8",
+          env_line == "ENV=utf-8", env_line or "строки ENV= нет")
+    tail = [s for s in seen if "\u2264" in s or "русский" in s]
+    check("«≤» и русский текст доходят в шину без искажений",
+          code == 0 and len(tail) == 2, f"code={code}, строк: {len(tail)}")
+    stub.unlink()
 
     shutil.rmtree(tmp, ignore_errors=True)
     fails = [r for r in RESULTS if r[0] == FAIL]

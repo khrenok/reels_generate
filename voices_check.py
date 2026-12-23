@@ -27,6 +27,14 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).parent))
 import generate_audio as ga  # resolve_reference / load_chatterbox / SAMPLE_RATE
 
+# UTF-8-потоки: не зависеть от ANSI-кодировки консоли фермы (cp1251)
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
+
 TEST_TEXT = ("Это проверка голоса. Я произношу одну и ту же фразу, "
              "чтобы вы могли сравнить тембр с вашим референсом на слух.")
 AUDIO_EXT = (".wav", ".mp3", ".flac", ".ogg")
