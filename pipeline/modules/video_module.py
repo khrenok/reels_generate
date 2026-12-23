@@ -149,9 +149,7 @@ class VideoModule(BaseModule):
             txt = f"S{n} · {s.get('location', '')[:20]} · {s.get('time_of_day', '')}"
             cmd = ["ffmpeg", "-y", "-f", "lavfi",
                    "-i", f"color=c={pal[i % len(pal)]}:s={704}x{1280}:r={fps}:d={dur:.2f}",
-                   "-vf", (f"drawtext=text='shot {si + 1} [{kind}] "
-                           "PLACEHOLDER_FOR_FIX"
-                           if False else f"drawtext=text='{txt}':fontsize=26:fontcolor=white:"
+                   "-vf", (f"drawtext=text='{txt}':fontsize=26:fontcolor=white:"
                            "x=(w-text_w)/2:y=(h-text_h)/2"),
                    "-pix_fmt", "yuv420p", str(target)]
             try:
