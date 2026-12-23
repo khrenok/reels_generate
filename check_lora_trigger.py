@@ -6,7 +6,7 @@
 (caption) при обучении. FluxGym (sd-scripts) записывает частоты фрагментов
 подписей в метаданные файла — оттуда его и достаём.
 
-Запуск (Python фермы, зависимостей НЕ нужно — только стандартная библиотека):
+Запуск (Python фермы, зависимостей НЕ нужно — только стандартная библиотрия):
     python check_lora_trigger.py "C:\\...\\ComfyUI\\models\\loras\\vera.safetensors"
     python check_lora_trigger.py "C:\\...\\ComfyUI\\models\\loras\\*.safetensors"
 
@@ -20,6 +20,14 @@ import json
 import struct
 import sys
 from pathlib import Path
+
+# UTF-8-потоки: не зависеть от ANSI-кодировки консоли фермы (cp1251)
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 
 # ключи метаданных kohya/sd-scripts, полезные для сверки
 INFO_KEYS = ("ss_output_name", "ss_base_model_version", "ss_network_dim",
