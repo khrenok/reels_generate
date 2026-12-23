@@ -40,14 +40,14 @@
   - МУЛЬТИ-LoRA БЕЗ СЛИЯНИЯ ЛИЦ: сцены с 2+ LoRA-персонажами рендерятся ПО-ПРОХОДНО
     (--multi-lora inpaint, включён по умолчанию): композиционный кадр с LoRA ТОЛЬКО
     первого персонажа, затем inpaint зоны каждого следующего персонажа с LoRA
-    ТОЛЬКО этого персонажа. В каждом проходе активна ровно одна LoRA — \u00abусреднённое лицо\u00bb
-    невозможно по построению. Позиции — из поля layout сцены (left/center/right),
+    ТОЛЬКО этого персонажа. В каждом проходе активна ровно одна LoRA — «усреднённое
+    лицо» невозможно по построению. Позиции — из поля layout сцены (left/center/right),
     при отсутствии расставляются автоматически; маски генерируются сами (pillow);
     inpaint-вариант workflow строится АВТОМАТИЧЕСКИ из вашего image_workflow_api.json
     (имена моделей/VAE наследуются — отдельный шаблон на ферме не нужен);
-  - промпт кадра очищен от SDXL-наследия (\u00abmasterpiece, best quality\u00bb Flux'у не нужен);
+  - промпт кадра очищен от SDXL-наследия («masterpiece, best quality» Flux'у не нужен);
   - ПРОМПТ ДВИЖЕНИЯ больше НЕ повторяет внешность персонажей: в I2V она уже в
-    стартовом кадре, а несовпадение текста с кадром заставляло Wan \u00abперелепливать\u00bb
+    стартовом кадре, а несовпадение текста с кадром заставляло Wan «перелепливать»
     персонажа (двоение рук, морфинг). Откат: --motion-with-appearance. При старте
     печатаются настройки сэмплера с предупреждениями о значениях, дающих артефакты
     движения (штатный шаблон 5B: steps=20, cfg=1.0, uni_pc/simple, shift=8.0).
@@ -78,7 +78,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 import timing_core as tc
 
 # Windows-ферма: пайп/консоль кодируется ANSI-кодировкой (cp1251), где нет
-# \u00ab\u2264\u00bb, \u00ab\u2212\u00bb, \u00ab\u2248\u00bb — print таких символов РОНЯЛ движок (UnicodeEncodeError).
+# «≤», «−», «≈» — print таких символов РОНЯЛ движок (UnicodeEncodeError).
 # Переводим потоки в UTF-8; replace — прямой запуск с cp1251-консоли не роняет print.
 for _s in (sys.stdout, sys.stderr):
     try:
@@ -174,8 +174,8 @@ def _model_reachable(wf: dict) -> set:
     ComfyUI в API-формате исполняет только ноды, достижимые от выходных нод:
     LoraLoader, НЕ врезанный в MODEL-цепочку (Load Diffusion Model -> LoraLoader ->
     KSampler/BasicGuider), молча пропускается — lora_name в нём просто игнорируется,
-    картинка генерируется без LoRA и без единой ошибки. Отсюда симптом \u00abперсонажи
-    чисто промптосгенерированные\u00bb при формально заполненных LoRA-нодах."""
+    картинка генерируется без LoRA и без единой ошибки. Отсюда симптом «персонажи
+    чисто промптосгенерированные» при формально заполненных LoRA-нодах."""
     outs = [nid for nid, n in wf.items()
             if any(k in n.get("class_type", "").lower()
                    for k in ("save", "preview", "videocombine", "output"))]
@@ -269,7 +269,7 @@ def set_negative(wf: dict, text: str, protect: set | None = None):
     protect — ноды, которые трогать нельзя: в штатном Flux-шаблоне negative
     идёт через ConditioningZeroOut от ТОЙ ЖЕ текстовой ноды, что питает
     positive; запись негатива туда затирала бы позитивный промпт сцены —
-    Flux буквально рисовал текст негатива (\u00abcartoon, anime...\u00bb), кадры
+    Flux буквально рисовал текст негатива («cartoon, anime...»), кадры
     выходили мультиками при фотореалистичном bible."""
     nid = _sampler_text_node(wf, "negative")
     if nid and "text" in wf.get(nid, {}).get("inputs", {}):
@@ -315,7 +315,7 @@ def build_scene_prompt(scene: dict, style: str, sheet: dict,
     В I2V внешность УЖЕ в стартовом кадре, поэтому appearance_en по умолчанию
     НЕ подставляется: когда текст описывает человека чуть другого, чем на кадре
     (одежда/причёска не совпали с интерпретацией Flux), Wan пытается
-    \u00abперелепить\u00bb персонажа под текст — отсюда двоение рук, морфинг и рваное
+    «перелепить» персонажа под текст — отсюда двоение рук, морфинг и рваное
     движение. with_appearance=True возвращает старое поведение (T2V без кадра).
     motion_clause — движение под план шота (раскадровка)."""
     parts = []
@@ -389,7 +389,7 @@ def scene_lines(timing: dict | None, n: int, scene: dict, dlg: float) -> list[di
 def assign_shots(shot_frames: list[int], lines: list[dict], fps: int) -> list[dict]:
     """Раскладывает реплики по шотам: шот с окном [t0, t1) забирает реплики,
     которые НАЧИНАЮТСЯ внутри окна (реплика может перетечь через склейку —
-    это штатный монтажный \u00abотвод\u00bb камеры на слушателя). Последний шот
+    это штатный монтажный «отвод» камеры на слушателя). Последний шот
     забирает остаток. Гарантия: каждая реплика числится ровно в одном шоте,
     порядок сохранён."""
     shots, li, t0 = [], 0, 0.0
@@ -561,6 +561,7 @@ def save_meta(target: Path, key: str, extra: dict | None = None):
         d.update(extra)
     _meta_path(target).write_text(json.dumps(d, ensure_ascii=False), encoding="utf-8")
 
+
 # ---------- Сеть: ComfyUI API с таймаутами и ретраями ----------
 
 def req(fn, retries: int = 3, backoff: float = 10.0):
@@ -656,7 +657,7 @@ def warn_lora_sheet(sheet: dict):
     изменится — токен-триггер так и не попадёт в промпт кадра."""
     for name, info in sheet.items():
         if info.get("lora") and not info.get("trigger"):
-            print(f"(внимание: у персонажа \u00ab{name}\u00bb есть lora_file, но не задан trigger_en — "
+            print(f"(внимание: у персонажа «{name}» есть lora_file, но не задан trigger_en — "
                   f"без триггер-слова в промпте LoRA слабо влияет на лицо)")
 
 
@@ -1457,7 +1458,7 @@ def main():
     p.add_argument("--frame-width", type=int, default=704, help="ширина стартового кадра Flux")
     p.add_argument("--frame-height", type=int, default=1280, help="высота стартового кадра Flux")
     p.add_argument("--frames", type=int, default=81,
-                   help="кадров на сцену БЕЗ timing.json (81 \u2248 3.4 c при 24 fps); округляется до 4n+1")
+                   help="кадров на сцену БЕЗ timing.json (81 ≈ 3.4 c при 24 fps); округляется до 4n+1")
     p.add_argument("--timing", default=None,
                    help="timing.json из generate_audio.py --timing-only — длина сцен подгоняется под реплики")
     p.add_argument("--fps", type=int, default=tc.FPS_DEFAULT,
@@ -1528,11 +1529,11 @@ def main():
                 print("    LoadImage -> Wan22ImageToVideoLatent.start_image;  "
                       "VAELoader -> .vae")
                 print("    Выход latent Wan22ImageToVideoLatent -> KSampler.latent_image")
-                print("    CLIPTextEncode(+/\u2212) -> KSampler.positive/negative НАПРЯМУЮ "
+                print("    CLIPTextEncode(+/−) -> KSampler.positive/negative НАПРЯМУЮ "
                       "(для родной схемы TI2V-5B это норма)\n")
             else:
                 print("    LoadImage -> WanImageToVideo.start_image;  VAELoader -> .vae")
-                print("    CLIPTextEncode(+/\u2212) -> WanImageToVideo.positive/negative")
+                print("    CLIPTextEncode(+/−) -> WanImageToVideo.positive/negative")
                 print("    KSampler.positive/negative/latent_image <- ВЫХОДЫ WanImageToVideo\n")
     mode = "I2V (кадр -> видео)" if (image_wf and i2v_ok) else "T2V (только текст)"
     print(f"Режим: {mode}; разрешение {args.width}x{args.height}; fps {args.fps}")
@@ -1583,7 +1584,7 @@ def main():
         b = int(rng[1]) if len(rng) > 1 else a   # "5" == "5-5"
         scenes = [s for s in scenes if a <= s["scene_number"] <= b]
 
-    print(f"Эпизод {ep['episode_number']}: \u00ab{ep['title']}\u00bb — сцен к рендеру: {len(scenes)}")
+    print(f"Эпизод {ep['episode_number']}: «{ep['title']}» — сцен к рендеру: {len(scenes)}")
     clips = []
     for s in scenes:
         n = s["scene_number"]
@@ -1643,7 +1644,7 @@ def main():
                 for sh, fr in zip(raw, shot_frames):
                     sh["frames"] = fr
                 shots = plan_framing(s, raw, lines)
-                print(f"  раскадровка: {len(shots)} шотов по \u2264"
+                print(f"  раскадровка: {len(shots)} шотов по ≤"
                       f"{max(sh['frames'] for sh in shots) / args.fps:.1f} c "
                       f"вместо {len(chunks)} сшитых чанков (--no-shots отключает)")
         target = render_scene(s, n, chunks, motion_prompt, negative,
