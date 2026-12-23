@@ -6,7 +6,7 @@
 (caption) при обучении. FluxGym (sd-scripts) записывает частоты фрагментов
 подписей в метаданные файла — оттуда его и достаём.
 
-Запуск (Python фермы, зависимостей НЕ нужно — только стандартная библиотрия):
+Запуск (Python фермы, зависимостей НЕ нужно — только стандартная библиотека):
     python check_lora_trigger.py "C:\\...\\ComfyUI\\models\\loras\\vera.safetensors"
     python check_lora_trigger.py "C:\\...\\ComfyUI\\models\\loras\\*.safetensors"
 
