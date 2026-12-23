@@ -142,14 +142,10 @@
   font-size:12.5px;color:var(--text-2);
 }
 
-/* ---------- превью-обложка ---------- */
-.pv-box{display:flex;gap:14px;align-items:flex-start;flex-wrap:wrap}
-.pv-box .pv-img{flex:0 0 96px;aspect-ratio:9/16;border-radius:var(--r-md);
-  border:1px solid var(--line-1);overflow:hidden;background:var(--bg-inset);
-  display:flex;align-items:center;justify-content:center;color:var(--text-3);
-  font-size:10.5px;text-align:center;padding:4px}
-.pv-box .pv-img img{width:100%;height:100%;object-fit:cover;display:block}
-.pv-form{flex:1 1 160px;min-width:150px}
+/* ---------- выпуск: тонкая настройка колонок ---------- */
+.rel-col .fld{margin-bottom:10px}
+.rel-col .check{margin:0 0 10px}
+.rel-col .hint{margin-top:6px}
 
 /* ---------- мобильная верстка ---------- */
 @media(max-width:640px){
@@ -180,19 +176,19 @@
     </span>
     <div>
       <div class="appbar__title">Монтажный редактор</div>
-      <div class="appbar__sub">импорт сценария → сцены → шоты → посценная правка → сборка</div>
+      <div class="appbar__sub">эпизод → сцены → шоты → выпуск</div>
     </div>
   </div>
-  <div id="statusChip" class="conn"><span class="dot"></span><span id="statusText">подключение…</span></div>
   <span id="modeBadge" class="badge badge--accent" hidden title="демо-режим: движки имитируются — переключается кнопкой в шапке пульта (/)">демо-режим</span>
   <span id="modelBadge" class="badge badge--mono" hidden
         title="модели LLM-контуров (сценарий / реплики) — меняются панелью «Модели LLM» в пульте (/)"></span>
   <div class="appbar__spacer"></div>
-  <button id="btnImport" class="btn btn--primary">
+  <div id="statusChip" class="conn"><span class="dot"></span><span id="statusText">подключение…</span></div>
+  <button id="btnImport" class="btn">
     <svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v5M9.5 14.5h5"/></svg>
     Импорт сценария
   </button>
-  <a class="btn btn--ghost" href="/">
+  <a class="btn btn--accent" href="/">
     <svg class="i" viewBox="0 0 24 24"><path d="M15 18l-6-6 6-6"/></svg>
     Пульт пайплайна
   </a>
@@ -201,7 +197,8 @@
 <div class="shell">
   <aside>
     <section class="panel">
-      <div class="panel__head"><h2>Эпизоды</h2></div>
+      <div class="panel__head"><h2>Эпизоды</h2>
+        <span class="panel__meta" id="episodesMeta"></span></div>
       <div class="panel__body" id="episodes">
         <div class="empty">
           <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
@@ -209,45 +206,112 @@
         </div>
       </div>
     </section>
-
-    <section class="panel">
-      <div class="panel__head"><h2>Выпуск эпизода</h2></div>
-      <div class="panel__body">
-        <video id="finalVideo" controls playsinline hidden
-               style="width:100%;border-radius:var(--r-md);border:1px solid var(--line-1);background:#000"></video>
-        <div id="finalMeta" class="hint" style="margin:10px 0"></div>
-        <div class="actions" style="flex-direction:column;align-items:stretch">
-          <button id="btnAssemble" class="btn btn--primary btn--block">
-            <svg class="i" viewBox="0 0 24 24"><path d="M20.2 6 16.8 9.4"/><path d="M13 7.5l3.4-3.4"/><path d="M20.2 6a2 2 0 0 1 .8 3.5L20 10.5"/><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M9 15h6"/></svg>
-            <span class="lbl">Собрать ролик</span>
-          </button>
-          <a id="btnDownload" class="btn btn--ghost btn--block" hidden download>
-            <svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M6 11l6 6 6-6M4 21h16"/></svg>
-            Скачать
-          </a>
-        </div>
-        <hr style="border:none;border-top:1px solid var(--line-1);margin:14px 0">
-        <div class="pv-box">
-          <div class="pv-img" id="pvImgWrap"><span id="pvNone">превью нет</span><img id="pvImg" alt="превью-обложка" hidden></div>
-          <div class="pv-form">
-            <div class="fld"><label>Текст на превью</label>
-              <input id="pvTitle" placeholder="заголовок серии"></div>
-            <div class="fld"><label>Подпись (хук)</label>
-              <input id="pvSub" placeholder="необязательно"></div>
-            <div class="fld"><label>Размер текста, px</label>
-              <input id="pvSize" type="number" min="24" max="96" step="4" value="56"></div>
-            <button id="btnPreview" class="btn btn--sm btn--primary" style="margin-top:4px">
-              <svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 17l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>
-              Сгенерировать превью
-            </button>
-          </div>
-        </div>
-        <a id="pvDownload" class="btn btn--ghost btn--block" hidden download style="margin-top:10px">Скачать превью</a>
-      </div>
-    </section>
+    <div class="hint" style="padding:0 4px">
+      Правка сцен — на монтажном столе справа: клик по сцене открывает инспектор
+      (диалоги, раскадровка, перегенерация). Выпуск эпизода — панель сверху.
+    </div>
   </aside>
 
   <main>
+    <!-- ============ ЕДИНЫЙ ЦЕНТР ВЫПУСКА: сборка + титры/музыка + обложка ============ -->
+    <section class="panel">
+      <div class="panel__head"><h2>Выпуск эпизода</h2>
+        <span class="panel__meta" id="relMeta">выберите эпизод слева</span></div>
+      <div class="panel__body">
+        <div class="rel-steps" id="relSteps"></div>
+        <details id="relDetails" style="margin-top:14px">
+          <summary class="btn btn--sm" style="width:max-content">
+            <svg class="i" viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 12v5M9.5 14.5h5"/></svg>
+            Настроить выпуск и собрать
+            <svg class="i chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </summary>
+          <div class="rel-grid">
+            <!-- 1: финальный ролик -->
+            <div class="rel-col">
+              <h3>Финал</h3>
+              <div class="vframe">
+                <video id="finalVideo" controls playsinline hidden></video>
+                <div class="vframe-empty" id="finalEmpty">
+                  <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+                  <span id="finalEmptyText">финала нет — сгенерируйте сцены и соберите</span>
+                </div>
+              </div>
+              <div class="hint" id="finalMeta" style="margin:8px 0"></div>
+              <button id="btnAssemble" class="btn btn--primary btn--block">
+                <svg class="i" viewBox="0 0 24 24"><path d="M20.2 6 16.8 9.4"/><path d="M13 7.5l3.4-3.4"/><path d="M20.2 6a2 2 0 0 1 .8 3.5L20 10.5"/><rect x="3" y="10" width="18" height="10" rx="2"/><path d="M9 15h6"/></svg>
+                <span class="lbl">Собрать ролик</span>
+              </button>
+              <a id="btnDownload" class="btn btn--block" hidden download style="margin-top:8px">
+                <svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M6 11l6 6 6-6M4 21h16"/></svg>
+                Скачать
+              </a>
+            </div>
+            <!-- 2: титры и музыка -->
+            <div class="rel-col">
+              <h3>Титры и музыка</h3>
+              <label class="check">
+                <input id="subsBurn" type="checkbox" checked>
+                <span>вжигать титры в ролик (иначе — мягкие, отключаемые в плеере)</span>
+              </label>
+              <div class="fld">
+                <label for="subsSize">Размер шрифта титров, px</label>
+                <input id="subsSize" type="number" min="8" max="72" step="1" value="18">
+              </div>
+              <label class="check">
+                <input id="musicOn" type="checkbox">
+                <span>фоновая музыка на общей аудиодорожке</span>
+              </label>
+              <div class="fld">
+                <label for="musicFile">Трек (путь от корня проекта)</label>
+                <input id="musicFile" list="musicFiles" placeholder="music/track.mp3" spellcheck="false">
+              </div>
+              <datalist id="musicFiles"></datalist>
+              <div class="fld">
+                <label for="musicVol">Громкость музыки (0.02–1)</label>
+                <input id="musicVol" type="number" min="0.02" max="1" step="0.05" value="0.25">
+              </div>
+              <div class="hint">Трек зациклится до длины выпуска и подмешается под
+                репликами при сборке. Титры отдельных сцен (вкл/выкл и свой размер) —
+                в инспекторе сцены на столе.</div>
+              <button id="btnSaveAV" class="btn btn--block" style="margin-top:10px">
+                <svg class="i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+                Сохранить титры и музыку
+              </button>
+              <span class="hint" id="avMusicState" style="display:block;margin-top:6px"></span>
+            </div>
+            <!-- 3: обложка -->
+            <div class="rel-col">
+              <h3>Обложка (превью)</h3>
+              <div class="vframe">
+                <img id="pvImg" alt="превью-обложка" hidden>
+                <div class="vframe-empty" id="pvEmpty">
+                  <svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 17l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>
+                  <span>обложки нет — задайте текст и сгенерируйте</span>
+                </div>
+              </div>
+              <div class="fld" style="margin-top:10px">
+                <label for="pvTitle">Текст на обложке</label>
+                <input id="pvTitle" placeholder="заголовок серии">
+              </div>
+              <div class="fld">
+                <label for="pvSub">Подпись (хук)</label>
+                <input id="pvSub" placeholder="необязательно">
+              </div>
+              <div class="fld">
+                <label for="pvSize">Размер текста, px</label>
+                <input id="pvSize" type="number" min="24" max="96" step="4" value="56">
+              </div>
+              <button id="btnPreview" class="btn btn--block">
+                <svg class="i" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 17l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.5"/></svg>
+                Сгенерировать превью
+              </button>
+              <a id="pvDownload" class="btn btn--block" hidden download style="margin-top:8px">Скачать превью</a>
+            </div>
+          </div>
+        </details>
+      </div>
+    </section>
+
     <section class="panel">
       <div class="panel__head">
         <h2>Монтажный стол</h2>
@@ -267,19 +331,21 @@
       <div class="panel__body" id="inspectorBody"></div>
     </section>
 
-    <section class="panel">
-      <div class="panel__head">
-        <h2>Живой лог пайплайна</h2>
-        <span class="panel__meta" id="editorState"></span>
-      </div>
+    <details class="panel console-panel" id="consolePanel">
+      <summary>
+        <svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h10"/></svg>
+        Живой лог пайплайна
+        <span class="cnt" id="consoleCnt" hidden>0</span>
+        <svg class="i chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+      </summary>
       <div class="panel__body">
         <div class="console-tools">
           <label><input type="checkbox" id="autoscroll" checked> автоскролл</label>
           <button class="btn btn--sm btn--ghost" id="btnClearLog">очистить</button>
         </div>
-        <div id="editorConsole" class="console"></div>
+        <div id="editorConsole" class="console console--slim"></div>
       </div>
-    </section>
+    </details>
   </main>
 </div>
 
@@ -333,8 +399,9 @@ let EPISODES = [];
 let CURRENT = null;        // {episode_number, scenes: [...], ...}
 let SELECTED_SCENE = null;  // номер выбранной сцены
 let ACTIVE_TAB = "scene";   // активный таб инспектора — переживает перерисовки
-let CONSOLE_BUFFER = [];
-let INSPECTOR_SIG = "";      // снимок данных выбранной сцены: перерисовка только при изменении
+let CONSOLE_LINES = 0;
+let AV = null;              // последний ответ /api/av (титры и музыка)
+let INSPECTOR_SIG = "";     // снимок данных выбранной сцены: перерисовка только при изменении
 let INSPECTOR_DIRTY = false; // юзер правит инспектор руками — автообновление не вмешивается
 let TOAST_TIMER = null;
 
@@ -390,6 +457,7 @@ async function loadEpisodes() {
 
 function renderEpisodes() {
   const box = $("#episodes");
+  const meta = $("#episodesMeta");
   if (!EPISODES.length) {
     box.innerHTML = `
       <div class="empty">
@@ -399,8 +467,10 @@ function renderEpisodes() {
       </div>`;
     const b = box.querySelector("#btnImportEmpty");
     if (b) b.addEventListener("click", () => $("#btnImport").click());
+    meta.textContent = "";
     return;
   }
+  meta.textContent = EPISODES.length + " шт.";
   box.innerHTML = `<div class="rows">` + EPISODES.map(e => `
     <div class="row-item ${CURRENT && CURRENT.episode_number === e.number ? "is-active" : ""}"
          data-num="${e.number}">
@@ -427,12 +497,16 @@ async function openEpisode(n, opts) {
   try {
     CURRENT = await api(`/api/editor/episodes/${n}`);
     renderEpisodes();
-    renderTimeline();
+    renderRelease();
     renderFinal();
+    renderTimeline();
     if (!auto) {
-      // ручное открытие: поля превью начинаются заново с дефолтов эпизода
+      // ручное открытие: поля обложки начинаются заново с дефолтов эпизода;
+      // центр выпуска раскрываем — пользователь видит весь флоу целиком
       $("#pvTitle").value = "";
       $("#pvSub").value = "";
+      const rel = $("#relDetails");
+      if (rel) rel.open = true;
     }
     renderPreviewUI();
     if (CURRENT.scenes.length) {
@@ -455,6 +529,37 @@ async function openEpisode(n, opts) {
   }
 }
 
+/* ------------------------------------ степпер выпуска: что уже готово */
+function renderRelease() {
+  const meta = $("#relMeta");
+  const steps = $("#relSteps");
+  if (!CURRENT) { meta.textContent = "выберите эпизод слева"; steps.innerHTML = ""; return; }
+  const sc = CURRENT.scenes || [];
+  const hasFrames = sc.length > 0 && sc.every(s => s.frame);
+  const hasClips = sc.length > 0 && sc.every(s => s.clip);
+  const st = [
+    ["Сценарий", sc.length > 0, sc.length ? sc.length + " сцен" : "нет сцен"],
+    ["Звук", !!CURRENT.has_timing, "timing.json"],
+    ["Кадры", hasFrames, "стартовые кадры"],
+    ["Видео", hasClips, "клипы сцен"],
+    ["Сборка", !!CURRENT.final, "финальный ролик"],
+    ["Озвучка", !!CURRENT.voiced, "выпуск с голосом"],
+    ["Обложка", !!CURRENT.preview, "превью для ленты"],
+  ];
+  let firstPending = st.findIndex(x => !x[1]);
+  let html = st.map((x, i) => {
+    const cls = x[1] ? "is-done" : (i === firstPending ? "is-cur" : "");
+    return `<span class="rstep ${cls}" title="${esc(x[2])}">` +
+      `<span class="dot"></span>${x[0]}</span>`;
+  }).join(`<span class="rsep">→</span>`);
+  steps.innerHTML = html;
+  meta.textContent =
+    `эпизод ${CURRENT.episode_number} «${CURRENT.title || ""}»` +
+    (CURRENT.total_seconds ? ` · ~${CURRENT.total_seconds} c` : "") +
+    (CURRENT.busy ? " · прогон идёт" : "");
+}
+
+/* ------------------------------------------------------------ стол */
 function renderTimeline() {
   const tl = $("#timeline");
   const hint = $("#timelineHint");
@@ -498,6 +603,7 @@ function renderTimeline() {
   tl.scrollLeft = keepScroll;
 }
 
+/* ------------------------------------------------------------ финал */
 function setVideoSrc(v, url) {
   const abs = new URL(url, location.href).href;
   if (v.src !== abs) v.src = url;   // без переустановки — плеер не перезапускается
@@ -505,32 +611,33 @@ function setVideoSrc(v, url) {
 
 function renderFinal() {
   const v = $("#finalVideo");
+  const empty = $("#finalEmpty");
   const meta = $("#finalMeta");
-  if (!CURRENT) { v.hidden = true; return; }
+  if (!CURRENT) { v.hidden = true; empty.hidden = false; return; }
   if (CURRENT.voiced) {
-    setVideoSrc(v, CURRENT.voiced); v.hidden = false;
+    setVideoSrc(v, CURRENT.voiced); v.hidden = false; empty.hidden = true;
     meta.textContent = `озвученный выпуск · «${CURRENT.title || ""}»`;
     $("#btnDownload").href = CURRENT.voiced;
     $("#btnDownload").hidden = false;
   } else if (CURRENT.final) {
-    setVideoSrc(v, CURRENT.final); v.hidden = false;
+    setVideoSrc(v, CURRENT.final); v.hidden = false; empty.hidden = true;
     meta.textContent = `финальное видео (без озвучки) · «${CURRENT.title || ""}»`;
     $("#btnDownload").href = CURRENT.final;
     $("#btnDownload").hidden = false;
   } else {
-    v.hidden = true;
+    v.hidden = true; v.removeAttribute("src"); empty.hidden = false;
     meta.textContent = "финала нет — сгенерируйте сцены и нажмите «Собрать ролик»";
     $("#btnDownload").hidden = true;
   }
 }
 
-/* превью-обложка: картинка + дефолты текста (заголовок/хук эпизода) */
+/* обложка: картинка + дефолты текста (заголовок/хук эпизода) */
 function renderPreviewUI() {
   if (!CURRENT) return;
   if (!$("#pvTitle").value) $("#pvTitle").value = CURRENT.title || "";
   if (!$("#pvSub").value) $("#pvSub").value = CURRENT.hook || "";
   const img = $("#pvImg");
-  const none = $("#pvNone");
+  const none = $("#pvEmpty");
   const dl = $("#pvDownload");
   if (CURRENT.preview) {
     img.src = CURRENT.preview + "?t=" + Date.now();   // перегенерация — картинка свежая
@@ -562,8 +669,54 @@ $("#btnPreview").addEventListener("click", async () => {
     CURRENT.preview = r.preview;
     $("#pvTitle").value = ""; $("#pvSub").value = "";   // снова подставятся дефолты
     renderPreviewUI();
+    renderRelease();
   } catch (e) { toast(e.message, false); }
   finally { btn.disabled = false; }
+});
+
+/* -------------------------------------------- титры и музыка (api /av) */
+async function loadAV() {
+  try {
+    AV = await api("/api/av");
+    renderAV();
+  } catch (e) { /* пульт недоступен — панель останется по умолчанию */ }
+}
+
+function renderAV() {
+  if (!AV) return;
+  const dl = $("#musicFiles");
+  dl.innerHTML = (AV.files || []).map(f => `<option value="${esc(f)}">`).join("");
+  $("#musicFile").value = (AV.music && AV.music.file) || "";
+  $("#musicFile").placeholder = (AV.files && AV.files[0])
+    ? "например: " + AV.files[0] : "music/track.mp3 — файла пока нет";
+  $("#subsBurn").checked = !!AV.burn;
+  $("#subsSize").value = AV.subtitles_size || 18;
+  $("#musicOn").checked = !!(AV.music && AV.music.enabled);
+  $("#musicVol").value = (AV.music && AV.music.volume) || 0.25;
+  const meta = $("#avMusicState");
+  meta.textContent = (AV.music && AV.music.enabled)
+    ? "музыка: " + (AV.music.file || "—") : "музыка: выкл.";
+  const busy = !!(CURRENT && CURRENT.busy);
+  $("#btnSaveAV").disabled = busy;
+}
+
+$("#btnSaveAV").addEventListener("click", async () => {
+  if (CURRENT && CURRENT.busy) { toast("прогон идёт — титры/музыка не меняются", false); return; }
+  try {
+    const r = await api("/api/av", "POST", {
+      burn: $("#subsBurn").checked,
+      subtitles_size: parseInt($("#subsSize").value, 10) || 18,
+      music_enabled: $("#musicOn").checked,
+      music_file: $("#musicFile").value.trim(),
+      music_volume: parseFloat($("#musicVol").value) || 0.25,
+    });
+    AV = r;
+    renderAV();
+    toast("титры и музыка сохранены: " + (r.burn ? "вжигать" : "мягкие") +
+      ", размер " + r.subtitles_size + " px, " +
+      (r.music.enabled ? "трек " + (r.music.file || "—") +
+       " (громкость " + r.music.volume + ")" : "музыка выключена"));
+  } catch (err) { toast(err.message, false); }
 });
 
 /* ------------------------------------------------------------ сцена */
@@ -611,6 +764,8 @@ function updateBusyButtons() {
       if (b) b.disabled = busy;
     });
   $("#btnAssemble").disabled = busy || !CURRENT;
+  const avBtn = $("#btnSaveAV");
+  if (avBtn) avBtn.disabled = busy;
   const st = $("#editorState");
   if (st) st.textContent = busy ? "прогон идёт — тяжёлые кнопки заблокированы" : "";
 }
@@ -685,7 +840,7 @@ function renderInspector() {
         </div>
       </div>
       <div class="hint" style="margin-top:6px">Титры: флажок вкл/выкл — на эту
-        сцену; пустой размер — глобальный из пульта («Титры и музыка»).
+        сцену; пустой размер — глобальный (панель «Выпуск эпизода»).
         Применяется при сборке выпуска (вжигание в ролик).</div>
     </div>
 
@@ -738,6 +893,7 @@ function renderInspector() {
     <div class="hint" style="margin-top:10px">Перегенерация — только эта сцена.
       Сначала «Принять план шотов», если правили раскадровку.</div>
   `;
+
   renderDialogueEditor(s);
   renderShotsEditor(s);
   wireInspector(s);
@@ -1008,6 +1164,9 @@ function appendLine(ev) {
     `<span class="src">${esc(ev.module || "система")}</span>` +
     `<span class="m">${esc(ev.message)}</span>`;
   box.appendChild(ln);
+  CONSOLE_LINES += 1;
+  const cnt = $("#consoleCnt");
+  if (cnt) { cnt.textContent = String(CONSOLE_LINES); cnt.hidden = false; }
   while (box.children.length > 300) box.removeChild(box.firstChild);
   if ($("#autoscroll").checked) box.scrollTop = box.scrollHeight;
   if (ev.module === "runner" && /режим работы:|модели LLM:/u.test(String(ev.message))) {
@@ -1047,6 +1206,7 @@ function wsConnect() {
     $("#statusChip").classList.add("conn--done");
     $("#statusChip").classList.remove("conn--err");
     loadEpisodes();
+    loadAV();
   };
   ws.onmessage = (m) => {
     try {
@@ -1081,6 +1241,7 @@ $("#inspectorBody").addEventListener("input", () => { INSPECTOR_DIRTY = true; })
 $("#inspectorBody").addEventListener("change", () => { INSPECTOR_DIRTY = true; });
 $("#btnClearLog").addEventListener("click", () => { $("#editorConsole").innerHTML = ""; });
 loadEpisodes();
+loadAV();
 refreshModeBadge();
 wsConnect();
 </script>
