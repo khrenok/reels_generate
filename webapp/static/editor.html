@@ -61,6 +61,7 @@
   width:100%;aspect-ratio:9/16;background:#000;border-radius:var(--r-lg);
   display:block;border:1px solid var(--line-1);
 }
+.player img#preview{object-fit:cover}
 .player .no-clip{
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;
   color:var(--text-3);font-size:12px;text-align:center;padding:12px;
@@ -104,6 +105,16 @@
 .dlg-line textarea{min-height:56px;font-size:13px}
 .dlg-line select.emo{padding:6px 26px 6px 9px;font-size:12px}
 .dlg-line .del{margin-top:2px}
+.dlg-line .say{display:flex;flex-direction:column;gap:5px;min-width:0}
+.dlg-line .tcode{
+  align-self:flex-start;cursor:pointer;
+  font:600 10.5px/1 var(--font-mono);color:var(--accent);
+  background:var(--accent-soft);border:1px solid rgba(242,181,68,.4);
+  border-radius:var(--r-pill);padding:4px 8px;
+}
+.dlg-line .tcode:hover{background:rgba(242,181,68,.22)}
+.pvrow{display:flex;gap:8px;justify-content:center;max-width:380px;margin:10px auto 0}
+.pvrow:empty{display:none}
 
 /* ---------- редактор шотов ---------- */
 #shotsEditor .shot{
@@ -156,7 +167,7 @@
   .dlg-line .ava{grid-area:a}
   .dlg-line input.who{grid-area:who}
   .dlg-line select.emo{grid-area:emo}
-  .dlg-line textarea{grid-area:txt}
+  .dlg-line .say{grid-area:txt}
   .dlg-line .del{grid-area:del}
   #shotsEditor .shot{display:flex;flex-wrap:wrap;gap:6px}
   .shot .idx{flex:none}
@@ -433,6 +444,12 @@ function toast(msg, ok = true) {
   TOAST_TIMER = setTimeout(() => t.classList.remove("is-shown"), 4200);
 }
 function fmtDur(s) { return (s == null) ? "—" : (s.toFixed(1) + " c"); }
+function fmtT(sec) {   // метка времени реплики: 0:02.5
+  const t = Math.max(0, Number(sec) || 0);
+  const m = Math.floor(t / 60);
+  const s = t - m * 60;
+  return m + ":" + (s < 10 ? "0" : "") + s.toFixed(1);
+}
 const initialOf = (name) => {
   const ch = String(name || "").trim();
   return ch ? ch[0].toUpperCase() : "?";
@@ -739,7 +756,7 @@ function sceneSignature(s) {
   return JSON.stringify([s.clip, s.frame, s.audio, s.subtitles, s.subtitles_size,
     s.dialogue_seconds, s.start, s.end,
     s.dialogue, s.location, s.time_of_day, s.action, s.characters,
-    s.shots, s.custom_plan]);
+    s.shots, s.custom_plan, s.lines]);
 }
 
 function inspectorFocused() {
@@ -797,14 +814,22 @@ function renderInspector() {
     </div>
 
     <div class="player">
-      ${s.clip ? `<video id="preview" src="${s.clip}" controls playsinline></video>`
-               : `<div class="no-clip" id="preview">
-                    <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
-                    <span>клипа нет — перегенерируйте сцену</span>
-                  </div>`}
+      ${s.clip
+        ? `<video id="preview" src="${s.clip}" controls playsinline${s.frame ? ` poster="${s.frame}"` : ""}></video>`
+        : (s.frame
+           ? `<img id="preview" src="${s.frame}" alt="превью сцены — стартовый кадр (LoRA)">`
+           : `<div class="no-clip" id="preview">
+                <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
+                <span>клипа и кадра нет — перегенерируйте сцену</span>
+              </div>`)}
       <div class="overlay" id="shotOverlay"></div>
     </div>
     <div class="shotbar" id="shotBar"></div>
+    <div class="pvrow">
+      ${s.frame ? `<a class="btn btn--sm" href="${s.frame}" download="scene_${String(s.scene_number).padStart(2, "0")}.png" title="скачать стартовый кадр сцены (превью)">
+        <svg class="i" viewBox="0 0 24 24"><path d="M12 3v12M6 11l6 6 6-6M4 21h16"/></svg>
+        Скачать превью-кадр</a>` : ""}
+    </div>
 
     <div class="tabs" id="inspTabs" style="margin-top:16px">
       <button class="tab" data-tab="scene" type="button">Сцена</button>
@@ -813,12 +838,7 @@ function renderInspector() {
     </div>
 
     <div class="tabpane" data-pane="scene">
-      <div class="fld"><label>Звук диалогов сцены</label>
-        ${s.audio
-          ? `<audio id="sceneAudio" controls preload="none" src="${s.audio}" style="width:100%"></audio>`
-          : `<div class="hint">аудио нет — запустите звуковой контур «аудио» ниже;</div>`}
-      </div>
-      <div class="grid-2" style="margin-top:10px">
+      <div class="grid-2">
         <div class="fld"><label>Локация</label>
           <input id="fldLocation" value="${esc(s.location)}"></div>
         <div class="fld"><label>Время суток</label>
@@ -845,6 +865,14 @@ function renderInspector() {
     </div>
 
     <div class="tabpane" data-pane="dialogue" ${ACTIVE_TAB !== "dialogue" ? "hidden" : ""}>
+      <div class="fld"><label>Воспроизведение диалогов сцены</label>
+        ${s.audio
+          ? `<audio id="sceneAudio" controls preload="none" src="${s.audio}" style="width:100%"></audio>
+             <div class="hint" style="margin-top:4px">Клик по метке ▶ у реплики — прослушать с неё.
+               Тайминги — из timing.json звукового контура.</div>`
+          : `<div class="hint">аудио нет — нажмите кнопку «аудио» ниже. Текст реплик
+               можно править уже сейчас.</div>`}
+      </div>
       <div id="dialogueEditor"></div>
       <button class="btn btn--sm btn--ghost" id="btnAddLine">
         <svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
@@ -910,22 +938,48 @@ const EMOTIONS = ["нейтрально","спокойно","тревожно","
 
 function renderDialogueEditor(s) {
   const box = $("#dialogueEditor");
-  box.innerHTML = (s.dialogue || []).map((d, i) => `
+  /* тайминги реплик — из timing.json; показываем только если структуру не правили
+     (число реплик совпадает), чтобы метки не врали */
+  const times = (s.lines && s.lines.length === (s.dialogue || []).length)
+    ? s.lines : null;
+  box.innerHTML = (s.dialogue || []).map((d, i) => {
+    const tc = times && times[i];
+    const tcode = (tc && tc.start != null)
+      ? `<button type="button" class="tcode" data-seek="${tc.start}"
+           title="прослушать сцену с этой реплики">▶ ${fmtT(tc.start)}</button>`
+      : "";
+    return `
     <div class="dlg-line" data-i="${i}">
       <span class="ava" title="${esc(d.character)}">${esc(initialOf(d.character))}</span>
       <input class="who" value="${esc(d.character)}" placeholder="имя" title="говорящий">
-      <textarea rows="2" placeholder="реплика">${esc(d.line)}</textarea>
+      <div class="say">
+        ${tcode}
+        <textarea rows="2" placeholder="реплика">${esc(d.line)}</textarea>
+      </div>
       <select class="emo" title="эмоция">${EMOTIONS.map(e =>
         `<option ${e === d.emotion ? "selected" : ""}>${e}</option>`).join("")}</select>
       <button class="btn btn--icon btn--danger del" data-del="${i}" title="удалить реплику">
         <svg class="i" viewBox="0 0 24 24"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6"/></svg>
       </button>
-    </div>`).join("") || `<div class="empty" style="margin-bottom:10px">
-      <span>реплик нет — добавьте первую</span></div>`;
+    </div>`;
+  }).join("") || `<div class="empty" style="margin-bottom:10px">
+    <span>реплик нет — добавьте первую</span></div>`;
   box.querySelectorAll("[data-del]").forEach(b => {
     b.addEventListener("click", () => {
       CURRENT && (sceneOf(SELECTED_SCENE).dialogue.splice(+b.dataset.del, 1));
       renderDialogueEditor(sceneOf(SELECTED_SCENE));
+    });
+  });
+  /* клик по метке времени — промотать аудио сцены к реплике и проиграть */
+  box.querySelectorAll(".tcode[data-seek]").forEach(b => {
+    b.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      const a = document.getElementById("sceneAudio");
+      if (!a) { toast("аудио сцены не сгенерировано — кнопка «аудио» ниже", false); return; }
+      try {
+        a.currentTime = Math.max(0, parseFloat(b.dataset.seek) || 0);
+        a.play();
+      } catch (e) { toast("плеер не смог перемотать: " + e.message, false); }
     });
   });
 }
