@@ -17,8 +17,8 @@
 #
 # Требования к папкам:
 # $AI    — generate_episode.py, story_bible_template.json, season_plan.json
-# $VIDEO — generate_video.py, generate_audio.py, timing_core.py, workflow_api.json,
-# image_workflow_api.json, ru_stress_offline.py, ru_stress.sqlite
+# $VIDEO — движки generate_*.py, timing_core.py, ru_stress_offline.py,
+# workflows/workflow_api.json (Wan I2V), workflows/image_workflow_api.json (Flux)
 # (словарь ударений 2.9 млн слов — авто-ударения Chatterbox без spacy;
 # без него пайплайн работает на STRESS_MAP, скрипт предупредит)
 
@@ -110,8 +110,8 @@ foreach ($epFile in $episodes) {
 
     if (-not (Test-Path $final)) {
         Step "Эпизод $num — генерация видео"
-        python generate_video.py --episode $epJson --workflow "$VIDEO\workflow_api.json" `
-            --image-workflow "$VIDEO\image_workflow_api.json" --bible $Bible `
+        python generate_video.py --episode $epJson --workflow "$VIDEO\workflows\workflow_api.json" `
+            --image-workflow "$VIDEO\workflows\image_workflow_api.json" --bible $Bible `
             --timing "$epOut\timing.json" --out $epOut @forceArgs @stepsArgs
         if ($LASTEXITCODE -ne 0) { Write-Host "Ошибка рендера эпизода $num, пропускаю"; continue }
     }
