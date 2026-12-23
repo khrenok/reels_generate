@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>reels_generate — пульт пайплайна</title>
+<title>Пульт пайплайна — reels_generate</title>
 <link rel="icon" href='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><rect x="1" y="2.5" width="22" height="19" rx="3" fill="%230a0c10" stroke="%23f2b544" stroke-width="1.6"/><path d="M6.5 2.5v19M17.5 2.5v19M1 8.5h5.5M1 15.5h5.5M17.5 8.5h5.5M17.5 15.5h5.5" stroke="%23f2b544" stroke-width="1.6"/></svg>'>
 <link rel="stylesheet" href="/static/app.css">
 <style>
@@ -80,15 +80,21 @@
 .mod__chainlabel{font-size:12px;color:var(--text-3)}
 .mod__chainlabel--lead{color:var(--accent)}
 
-/* ---------- прогон ---------- */
-.runfield{margin:0 0 var(--sp-3)}
+/* ---------- прогон (hero-панель) ---------- */
+.run-grid{display:grid;grid-template-columns:170px 1fr auto;gap:14px;align-items:end}
+@media(max-width:900px){.run-grid{grid-template-columns:1fr}}
+.runfield{margin:0}
 .runfield>label{display:block;font:600 11px/1 var(--font-sans);color:var(--text-2);
   margin-bottom:6px;letter-spacing:.02em;text-transform:uppercase}
 .check{
   display:flex;gap:8px;align-items:flex-start;cursor:pointer;
   font-size:13px;color:var(--text-2);line-height:1.45;margin:0 0 var(--sp-3);
 }
-/* ---------- модели LLM ---------- */
+.run-status{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin-top:12px}
+#nextHint{margin:0}
+#runMessage{margin:0;flex:1;min-width:200px}
+
+/* ---------- модели LLM: аккордеон ---------- */
 .modelfield{margin:0 0 var(--sp-3)}
 .modelfield>label{display:block;font:600 11px/1 var(--font-sans);color:var(--text-2);
   margin-bottom:6px;letter-spacing:.02em;text-transform:uppercase}
@@ -101,8 +107,6 @@
   box-shadow:0 0 0 3px var(--accent-soft)}
 .modelfield input::placeholder{color:var(--text-3)}
 .panel__head .panel__meta.is-down{color:var(--err)}
-#consoleTools{margin-bottom:8px}
-#console.console{height:340px}
 </style>
 </head>
 <body>
@@ -113,29 +117,29 @@
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
     </span>
     <div>
-      <div class="appbar__title">Пульт пайплайна ИИ-сериала</div>
-      <div class="appbar__sub">reels_generate · сценарий → реплики → звук → кадры (LoRA) → видео → монтаж</div>
+      <div class="appbar__title">Пульт пайплайна</div>
+      <div class="appbar__sub">reels_generate · управление цепью генерации</div>
     </div>
   </div>
+  <div id="statusChip" class="conn"><span class="dot"></span><span id="statusText">подключение…</span></div>
+  <div class="appbar__spacer"></div>
   <button id="modeToggle" class="btn btn--ghost" hidden title="переключить демо/боевой режим (settings.json: pipeline.mock)">
     <svg class="i" viewBox="0 0 24 24"><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/><circle cx="12" cy="12" r="4"/></svg>
     <span id="modeToggleLbl">демо-режим</span>
   </button>
-  <div id="statusChip" class="conn"><span class="dot"></span><span id="statusText">подключение…</span></div>
-  <div class="appbar__spacer"></div>
-  <a class="btn btn--ghost" href="/editor" title="монтажный стол: сцены, шоты, перегенерация">
+  <a class="btn btn--accent" href="/editor" title="монтажный стол: сцены, шоты, сборка выпуска, обложка">
     <svg class="i" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M7 4v16M17 4v16M2.5 9h4.5M2.5 15h4.5M17 9h4.5M17 15h4.5"/></svg>
-    Монтажный редактор
+    Монтажная
   </a>
   <button id="btnStop" class="btn btn--danger" title="остановить текущий прогон">
     <svg class="i" viewBox="0 0 24 24"><rect x="5.5" y="5.5" width="13" height="13" rx="1.5"/></svg>
     Остановить
   </button>
-  <button id="btnSettings" class="btn btn--ghost">
+  <button id="btnSettings" class="btn btn--ghost" title="settings.json — сырой JSON">
     <svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.09a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.09a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.09a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
     Настройки
   </button>
-  <button id="btnBible" class="btn btn--ghost">
+  <button id="btnBible" class="btn btn--ghost" title="story_bible.json — персонажи, голоса, стиль">
     <svg class="i" viewBox="0 0 24 24"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M9 7h6M9 11h6"/></svg>
     Библия
   </button>
@@ -144,108 +148,83 @@
 <div class="shell">
   <aside>
     <section class="panel">
-      <div class="panel__head"><h2>Прогон (режиссёр)</h2></div>
-      <div class="panel__body">
-        <div class="runfield">
-          <label for="epNum">№ эпизода</label>
-          <input id="epNum" type="number" min="1" step="1" placeholder="пусто — следующий по библии">
-        </div>
-        <label class="check">
-          <input id="newEpisode" type="checkbox">
-          <span>новый эпизод — сгенерировать сценарий, если файла нет</span>
-        </label>
-        <button id="btnRun" class="btn btn--primary btn--block">
-          <svg class="i" viewBox="0 0 24 24"><path d="M6 4.5l12 7.5-12 7.5z"/></svg>
-          Запустить пайплайн
-        </button>
-        <div id="nextHint" class="hint" style="margin-top:10px"></div>
-        <div id="runMessage" class="hint hint--strong" style="margin-top:8px;white-space:pre-wrap"></div>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel__head">
-        <h2>Модели LLM</h2>
-        <span class="panel__meta" id="modelsOllamaState"></span>
-      </div>
-      <div class="panel__body">
-        <div class="modelfield">
-          <label for="modelScript">Сценарий (контур 1)</label>
-          <input id="modelScript" list="ollamaModels" placeholder="унаследована: paths.model" spellcheck="false">
-        </div>
-        <div class="modelfield">
-          <label for="modelDialogue">Реплики / диалоги</label>
-          <input id="modelDialogue" list="ollamaModels" placeholder="унаследована: paths.model" spellcheck="false">
-        </div>
-        <datalist id="ollamaModels"></datalist>
-        <div class="hint" style="margin-top:8px">
-          Пусто = наследовать <code>paths.model</code> из настроек. Список подсказок —
-          модели, установленные в Ollama (сейчас <span id="ollamaUpState">—</span>).
-          Сохраняется в settings.json (<code>models.script / models.dialogue</code>),
-          применяется при следующем запуске контура.
-        </div>
-        <button id="btnSaveModels" class="btn btn--primary btn--block" style="margin-top:10px">
-          <svg class="i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
-          Сохранить выбор моделей
-        </button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel__head">
-        <h2>Титры и музыка</h2>
-        <span class="panel__meta" id="avMusicState"></span>
-      </div>
-      <div class="panel__body">
-        <label class="check">
-          <input id="subsBurn" type="checkbox" checked>
-          <span>вжигать титры в ролик (иначе — мягкие, отключаемые в плеере)</span>
-        </label>
-        <div class="modelfield">
-          <label for="subsSize">Размер шрифта титров, px</label>
-          <input id="subsSize" type="number" min="8" max="72" step="1" value="18">
-        </div>
-        <div class="hint" style="margin-top:6px">Глобальный размер титров.
-          Флажок «титры сцены» и её личный размер — в монтажном редакторе,
-          в инспекторе сцены.</div>
-        <label class="check" style="margin-top:12px">
-          <input id="musicOn" type="checkbox">
-          <span>фоновая музыка на общей аудиодорожке</span>
-        </label>
-        <div class="modelfield">
-          <label for="musicFile">Трек (путь от корня проекта)</label>
-          <input id="musicFile" list="musicFiles" placeholder="music/track.mp3" spellcheck="false">
-        </div>
-        <datalist id="musicFiles"></datalist>
-        <div class="modelfield">
-          <label for="musicVol">Громкость музыки (0.02–1)</label>
-          <input id="musicVol" type="number" min="0.02" max="1" step="0.05" value="0.25">
-        </div>
-        <div class="hint" style="margin-top:8px">Трек зациклится до длины
-          выпуска и подмешивается под репликами в финале (сейчас файлов:
-          <span id="musicFilesCount">—</span>).</div>
-        <button id="btnSaveAV" class="btn btn--primary btn--block" style="margin-top:10px">
-          <svg class="i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
-          Сохранить титры и музыку
-        </button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="panel__head"><h2>Эпизоды</h2></div>
+      <div class="panel__head"><h2>Эпизоды</h2>
+        <span class="panel__meta" id="episodesMeta"></span></div>
       <div class="panel__body" id="episodes"><div class="empty">загрузка…</div></div>
+    </section>
+
+    <section class="panel">
+      <div class="panel__head"><h2>Настройки контуров</h2></div>
+      <div class="panel__body">
+        <details class="acc" id="accModels">
+          <summary>
+            <svg class="i" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2.5"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>
+            <span class="st">Модели LLM · <span id="modelsShort">наследование</span></span>
+            <svg class="i chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+          </summary>
+          <div class="acc__body">
+            <div class="modelfield">
+              <label for="modelScript">Сценарий (контур 1)</label>
+              <input id="modelScript" list="ollamaModels" placeholder="унаследована: paths.model" spellcheck="false">
+            </div>
+            <div class="modelfield">
+              <label for="modelDialogue">Реплики / диалоги</label>
+              <input id="modelDialogue" list="ollamaModels" placeholder="унаследована: paths.model" spellcheck="false">
+            </div>
+            <datalist id="ollamaModels"></datalist>
+            <div class="hint">Пусто = наследовать <code>paths.model</code>. Подсказки — модели,
+              установленные в Ollama (<span id="ollamaUpState">—</span>). Пишется в
+              settings.json, применяется при следующем запуске контура.</div>
+            <button id="btnSaveModels" class="btn btn--block" style="margin-top:10px">
+              <svg class="i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>
+              Сохранить выбор моделей
+            </button>
+          </div>
+        </details>
+        <div class="hint" style="margin-top:10px">
+          Титры, музыка и обложка выпуска настраиваются в
+          <a href="/editor">монтажной</a> — панель «Выпуск эпизода».
+        </div>
+      </div>
     </section>
   </aside>
 
   <main>
+    <section class="panel">
+      <div class="panel__head"><h2>Прогон (режиссёр)</h2>
+        <span class="panel__meta" id="runMeta"></span></div>
+      <div class="panel__body">
+        <div class="run-grid">
+          <div class="runfield">
+            <label for="epNum">№ эпизода</label>
+            <input id="epNum" type="number" min="1" step="1" placeholder="пусто — следующий по библии">
+          </div>
+          <label class="check" style="margin:0 0 4px">
+            <input id="newEpisode" type="checkbox">
+            <span>новый эпизод — сгенерировать сценарий, если файла нет</span>
+          </label>
+          <button id="btnRun" class="btn btn--primary btn--lg">
+            <svg class="i" viewBox="0 0 24 24"><path d="M6 4.5l12 7.5-12 7.5z"/></svg>
+            Запустить пайплайн
+          </button>
+        </div>
+        <div class="run-status">
+          <div id="nextHint" class="hint"></div>
+          <div id="runMessage" class="hint hint--strong" style="white-space:pre-wrap"></div>
+        </div>
+      </div>
+    </section>
+
     <div id="chain" class="chain" aria-label="цепь пайплайна"></div>
     <div id="modules"></div>
 
-    <section class="panel">
-      <div class="panel__head">
-        <h2>Консоль — живой поток</h2>
-        <span class="panel__meta" id="wsState"></span>
-      </div>
+    <details class="panel console-panel" id="consolePanel" open>
+      <summary>
+        <svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 10h16M4 14h10"/></svg>
+        Консоль — живой поток
+        <span class="cnt" id="consoleCnt" hidden>0</span>
+        <svg class="i chev" viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg>
+      </summary>
       <div class="panel__body">
         <div class="console-tools" id="consoleTools">
           <label><input type="checkbox" id="autoscroll" checked> автоскролл</label>
@@ -253,7 +232,7 @@
         </div>
         <div id="console" class="console"></div>
       </div>
-    </section>
+    </details>
   </main>
 </div>
 
@@ -301,6 +280,7 @@ const $ = (s) => document.querySelector(s);
 let STATE = null;
 let MODULES = {};
 let SELECTED_EP = null;
+let CONSOLE_LINES = 0;
 
 const ICON_OK = '<svg class="i" viewBox="0 0 24 24"><path d="M20 6L9 17l-5-5"/></svg>';
 const ICON_ALERT = '<svg class="i" viewBox="0 0 24 24"><path d="M12 3l9.5 17H2.5z"/><path d="M12 10v5M12 18.2v.3"/></svg>';
@@ -327,7 +307,8 @@ const esc = (s) => String(s ?? "")
 
 /* ------------------------------------------------------------ опрос состояния */
 let WORKFLOWS = null;   // последний ответ /api/workflows (файлы + выбор)
-let AV = null;          // последний ответ /api/av (титры и музыка)
+let AV = null;           // последний ответ /api/av (не используется в пульте — выпуском правит редактор)
+let MODELS = null;       // последний ответ /api/models
 
 async function refresh() {
   try {
@@ -427,11 +408,11 @@ function cardHTML(m) {
         <input type="checkbox" ${m.enabled ? "checked" : ""}>
         <span class="knob"></span>
       </label>
-      <span class="mod__chainlabel">в цепи</span>` : `
-      <span class="mod__chainlabel mod__chainlabel--lead">ведёт прогон целиком</span>`}
+      <span class="mod__chainlabel">в цепи</span>` :
+      `<span class="mod__chainlabel mod__chainlabel--lead">ведёт прогон целиком</span>`}
       ${canTest ? `<button class="btn btn--sm btn--ghost mod__test" style="margin-left:auto"
         ${!m.available && !STATE.mock ? "disabled" : ""}
-        title="прогнать один этот модуль (эпизод из поля слева)">Тест</button>` : ""}
+        title="прогнать один этот модуль (эпизод из поля «№ эпизода»)">Тест</button>` : ""}
     </div>
   </div>`;
 }
@@ -562,9 +543,12 @@ function renderRunner() {
       + (r.target_episode ? ` · эп. ${r.target_episode}` : "")
       + (r.current_module ? ` · ${MODULES[r.current_module]?.title || r.current_module}` : "")
       + (r.stop_requested ? " · останавливаю" : "");
+    $("#runMeta").textContent = (r.target_episode ? `эп. ${r.target_episode}` : "") +
+      (r.current_module ? ` · ${MODULES[r.current_module]?.title || r.current_module}` : "");
   } else {
     chip.classList.add("conn--done");
     txt = "ожидает команды";
+    $("#runMeta").textContent = "";
   }
   $("#statusText").textContent = txt;
   $("#btnStop").disabled = !r.busy;
@@ -605,7 +589,6 @@ $("#modeToggle").addEventListener("click", async () => {
 });
 
 /* ------------------------------------------------------------ модели LLM */
-let MODELS = null;      // последний ответ /api/models
 
 async function loadModels() {
   try {
@@ -621,15 +604,17 @@ function renderModels() {
   $("#ollamaUpState").textContent = MODELS.ollama_up
     ? "запущен: " + (MODELS.installed || []).length + " мод."
     : "не запущен — подсказок нет, впишите имя руками";
-  const meta = $("#modelsOllamaState");
-  meta.textContent = MODELS.ollama_up ? "ollama: живой" : "ollama: не отвечает";
-  meta.classList.toggle("is-down", !MODELS.ollama_up);
   // показываем выбор как он есть: пустое поле = наследование paths.model
   // (в models.<contour>.chosen — резолв: имя при override, дефолт при наследовании)
   $("#modelScript").value = MODELS.models.script.overridden ? MODELS.models.script.chosen : "";
   $("#modelDialogue").value = MODELS.models.dialogue.overridden ? MODELS.models.dialogue.chosen : "";
   $("#modelScript").placeholder = "унаследована: " + (MODELS.default || "—");
   $("#modelDialogue").placeholder = "унаследована: " + (MODELS.default || "—");
+  // короткая подпись в заголовке аккордеона
+  const s = MODELS.models.script.overridden ? MODELS.models.script.chosen : null;
+  const d = MODELS.models.dialogue.overridden ? MODELS.models.dialogue.chosen : null;
+  $("#modelsShort").textContent = (s || d)
+    ? ((s || "наслед.") + " / " + (d || "наслед.")) : "наследование";
   const busy = !!(STATE && STATE.runner && STATE.runner.busy);
   $("#btnSaveModels").disabled = busy;
 }
@@ -652,65 +637,19 @@ $("#btnSaveModels").addEventListener("click", async () => {
   } catch (err) { $("#runMessage").textContent = err.message; }
 });
 
-/* ------------------------------------------------- титры и музыка */
-
-async function loadAV() {
-  try {
-    AV = await api("/api/av");
-    renderAV();
-  } catch (e) { /* пульт недоступен — панель останется по умолчанию */ }
-}
-
-function renderAV() {
-  if (!AV) return;
-  const dl = $("#musicFiles");
-  dl.innerHTML = (AV.files || []).map(f => `<option value="${esc(f)}">`).join("");
-  $("#musicFilesCount").textContent = (AV.files || []).length || "0";
-  $("#musicFile").value = (AV.music && AV.music.file) || "";
-  $("#musicFile").placeholder = (AV.files && AV.files[0])
-    ? "например: " + AV.files[0] : "music/track.mp3 — файла пока нет";
-  $("#subsBurn").checked = !!AV.burn;
-  $("#subsSize").value = AV.subtitles_size || 18;
-  $("#musicOn").checked = !!(AV.music && AV.music.enabled);
-  $("#musicVol").value = (AV.music && AV.music.volume) || 0.25;
-  const meta = $("#avMusicState");
-  meta.textContent = (AV.music && AV.music.enabled)
-    ? "музыка: " + (AV.music.file || "—") : "музыка: выкл.";
-  const busy = !!(STATE && STATE.runner && STATE.runner.busy);
-  $("#btnSaveAV").disabled = busy;
-}
-
-$("#btnSaveAV").addEventListener("click", async () => {
-  const busy = STATE && STATE.runner && STATE.runner.busy;
-  if (busy) { $("#runMessage").textContent = "прогон идёт — титры/музыка не меняются"; return; }
-  try {
-    const r = await api("/api/av", "POST", {
-      burn: $("#subsBurn").checked,
-      subtitles_size: parseInt($("#subsSize").value, 10) || 18,
-      music_enabled: $("#musicOn").checked,
-      music_file: $("#musicFile").value.trim(),
-      music_volume: parseFloat($("#musicVol").value) || 0.25,
-    });
-    AV = r;
-    renderAV();
-    $("#runMessage").textContent =
-      "титры и музыка сохранены: " + (r.burn ? "вжигать" : "мягкие") +
-      ", размер " + r.subtitles_size + " px, " +
-      (r.music.enabled ? "трек " + (r.music.file || "—") +
-       " (громкость " + r.music.volume + ")" : "музыка выключена");
-  } catch (err) { $("#runMessage").textContent = err.message; }
-});
-
 /* ------------------------------------------------------------ эпизоды */
 function renderEpisodes() {
   const box = $("#episodes");
   const eps = STATE.episodes || [];
+  const meta = $("#episodesMeta");
   if (!eps.length) {
     box.innerHTML = `<div class="empty">
       <span>episodes/ пуст — включите «новый эпизод» и запустите прогон</span>
     </div>`;
+    meta.textContent = "";
     return;
   }
+  meta.textContent = eps.length + " шт.";
   box.innerHTML = eps.map(e => `
     <div class="row-item" data-num="${e.number}">
       <span class="num">${e.number}</span>
@@ -721,7 +660,7 @@ function renderEpisodes() {
         ${e.has_voiced ? '<span class="chip chip--ok" title="эпизод озвучен"><span class="dot"></span>озв.</span>' : ""}
       </span>
     </div>`).join("") +
-    `<div class="legend">timing — тайминги · финал — видео · озв. — озвучен${
+    `<div class="legend">клик — подставить № в «Прогон» и посмотреть сводку${
       eps.some(e => e.total_seconds) ? " · " + eps.filter(e => e.total_seconds)
         .map(e => `эп.${e.number}: ${e.total_seconds}с`).join(", ") : ""}</div>`;
   box.querySelectorAll(".row-item").forEach(el => {
@@ -738,8 +677,9 @@ async function loadEpisode(n) {
     const d = await api(`/api/episodes/${n}`);
     const t = d.timing || {};
     $("#runMessage").textContent =
-      `эп. ${n} «${d.episode.title || ""}»: сцен ${(d.episode.scenes || []).length}` +
-      (t.total_seconds ? `, хронометраж ${t.total_seconds} c` : "");
+      `эп. ${n} «${d.episode.title || ""}": сцен ${(d.episode.scenes || []).length}` +
+      (t.total_seconds ? `, хронометраж ${t.total_seconds} c` : "") +
+      " — правка сцен в монтажной (/editor)";
   } catch (err) { $("#runMessage").textContent = err.message; }
 }
 
@@ -753,6 +693,9 @@ function appendLine(ev) {
     `<span class="src">${esc(src)}</span>` +
     `<span class="m">${esc(ev.message)}</span>`;
   box.appendChild(ln);
+  CONSOLE_LINES += 1;
+  const cnt = $("#consoleCnt");
+  if (cnt) { cnt.textContent = String(CONSOLE_LINES); cnt.hidden = false; }
   while (box.children.length > 500) box.removeChild(box.firstChild);
   if ($("#autoscroll").checked) box.scrollTop = box.scrollHeight;
 }
@@ -763,14 +706,16 @@ $("#btnClear").addEventListener("click", () => { $("#console").innerHTML = ""; }
 function wsConnect() {
   const proto = location.protocol === "https:" ? "wss" : "ws";
   const ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => { $("#wsState").textContent = "поток: живой"; refresh(); loadModels(); loadWorkflows(); loadAV(); };
+  ws.onopen = () => { $("#statusText").textContent = "поток: живой"; refresh(); loadModels(); loadWorkflows(); };
   ws.onmessage = (m) => {
     try { appendLine(JSON.parse(m.data)); } catch (e) {}
-    if (["status", "done", "error", "decision"].includes(JSON.parse(m.data).kind))
-      refresh();
+    try {
+      if (["status", "done", "error", "decision"].includes(JSON.parse(m.data).kind))
+        refresh();
+    } catch (e) {}
   };
   ws.onclose = () => {
-    $("#wsState").textContent = "поток: переподключение…";
+    $("#statusText").textContent = "поток: переподключение…";
     setTimeout(wsConnect, 2000);
   };
   ws.onerror = () => ws.close();
@@ -816,7 +761,6 @@ $("#bibleSave").addEventListener("click", async () => {
 refresh();
 loadModels();
 loadWorkflows();
-loadAV();
 wsConnect();
 </script>
 </body>
