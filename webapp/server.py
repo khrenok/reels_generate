@@ -332,9 +332,10 @@ def api_workflows_list():
     return {
         "files": _workflow_files(),
         "choices": {
-            "video": cfg.module_workflow("video", "workflow", "workflow_api.json"),
+            "video": cfg.module_workflow("video", "workflow",
+                                        "workflows/workflow_api.json"),
             "image": cfg.module_workflow("image", "image_workflow",
-                                        "image_workflow_api.json"),
+                                        "workflows/image_workflow_api.json"),
         },
         "inherited": {
             "video": str(cfg.paths.get("workflow", "") or ""),
