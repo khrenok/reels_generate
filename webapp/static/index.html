@@ -843,7 +843,7 @@ async function loadEpisode(n) {
     const t = d.timing || {};
     openEpisodeDialog(n, d);
     $("#runMessage").textContent =
-      `эп. ${n} «${d.episode.title || ""}": сцен ${(d.episode.scenes || []).length}` +
+      `эп. ${n} «${d.episode.title || ""}»: сцен ${(d.episode.scenes || []).length}` +
       (t.total_seconds ? `, хронометраж ${t.total_seconds} c` : "");
   } catch (err) { $("#runMessage").textContent = err.message; }
 }
