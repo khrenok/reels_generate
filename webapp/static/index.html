@@ -677,7 +677,7 @@ async function loadEpisode(n) {
     const d = await api(`/api/episodes/${n}`);
     const t = d.timing || {};
     $("#runMessage").textContent =
-      `эп. ${n} «${d.episode.title || ""}": сцен ${(d.episode.scenes || []).length}` +
+      `эп. ${n} «${d.episode.title || ""}»: сцен ${(d.episode.scenes || []).length}` +
       (t.total_seconds ? `, хронометраж ${t.total_seconds} c` : "") +
       " — правка сцен в монтажной (/editor)";
   } catch (err) { $("#runMessage").textContent = err.message; }
