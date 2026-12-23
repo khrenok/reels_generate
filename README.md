@@ -22,7 +22,8 @@ RTX 5080 16 ГБ + ComfyUI, но подойдёт любой карте с 16 Г
 
 ```powershell
 # 1. Подготовка (один раз): ComfyUI запущен, в Settings включён Dev Mode,
-#    экспортированы workflow_api.json (Wan 2.2 TI2V-5B I2V) и image_workflow_api.json (Flux)
+#    экспортированы workflows/workflow_api.json (Wan 2.2 TI2V-5B I2V)
+#    и workflows/image_workflow_api.json (Flux)
 # 2. Проверка голосов (опционально):  python voices_check.py
 # 3. Ночная ферма:
 powershell -ExecutionPolicy Bypass -File start.ps1 -NewEpisodes 2
@@ -33,7 +34,7 @@ powershell -ExecutionPolicy Bypass -File start.ps1 -NewEpisodes 2
 ```powershell
 python generate_episode.py --episodes 1                  # сценарий в episodes/
 python generate_audio.py --episode episodes\ep001.json --bible story_bible.json --timing-only
-python generate_video.py --episode episodes\ep001.json --workflow workflow_api.json --image-workflow image_workflow_api.json --bible story_bible.json --timing output\timing.json
+python generate_video.py --episode episodes\ep001.json --workflow workflows\workflow_api.json --image-workflow workflows\image_workflow_api.json --bible story_bible.json --timing output\timing.json
 python generate_audio.py --episode episodes\ep001.json --video output\episode_001_final.mp4 --bible story_bible.json
 ```
 
@@ -43,13 +44,13 @@ python generate_audio.py --episode episodes\ep001.json --video output\episode_00
   Положите его рядом с `generate_audio.py` (входит в `series_pipeline_fixed.zip`
   или Release). Без него озвучка работает на встроенном STRESS_MAP.
 - `voices/*.wav` — референсы голосов персонажей (в репо лежат примеры).
-- `workflow_api.json` / `image_workflow_api.json` в репо — рабочие примеры;
-  свои экспортируйте из своей сборки ComfyUI.
+- `workflows/workflow_api.json` / `workflows/image_workflow_api.json` в репо —
+  рабочие примеры; свои экспортируйте из своей сборки ComfyUI в `workflows/`.
 
 ## Модульный пульт (новое): веб-управление пайплайном
 
 Пайплайн рефакторится в независимые модули + агенты (ветка `feature/modular-pipeline`,
-см. **ARCHITECTURE.md**): сценарий, реплики, звук, картинки (LoRA), видео +
+см. **docs/ARCHITECTURE.md**): сценарий, реплики, звук, картинки (LoRA), видео +
 агенты **Режиссёр** (цепь, контроль лимита 2-3 мин, сжатие диалогов) и
 **Монтажёр** (финальная сборка + QC). Управление и мониторинг — веб-пульт:
 
@@ -71,6 +72,8 @@ python run_webapp.py --no-mock  # боевой режим (снять залип
 В пульте: карточки модулей (включение в цепи, кнопка «Тест» — одиночный
 прогон любого модуля), полный «Прогон» под управлением режиссёра, остановка,
 живая консоль движков, редакторы settings.json и story_bible.json.
+Модели LLM — в свёрнутом аккордеоне «Настройки контуров» слева; титры и
+музыка — НЕ тут: всё про выпуск живёт в монтажном редакторе (см. ниже).
 
 Наглядная цепь пайплайна: над карточками — лента «Режиссёр → Сценарий →
 Реплики → Звук → Кадры → Видео → Монтажёр» с живыми статусами (выполняется
@@ -81,23 +84,62 @@ python run_webapp.py --no-mock  # боевой режим (снять залип
 наследовать `paths.workflow` / `paths.image_workflow`. Сохраняется в
 `modules.<id>.args.workflow` (`POST /api/workflows`, блокируется на время
 прогона); видео-контур использует тот же кадровый файл, что и модуль картинок.
+Дефолты — `workflows/workflow_api.json` и `workflows/image_workflow_api.json`
+(легаси-файлы в корне подхватываются автоматически).
 
-Титры и музыка — панель пульта: «вжигать титры» + глобальный размер шрифта
-(`pipeline.burn_subtitles` / `pipeline.subtitles_size`), фоновая музыка
-(`music.enabled/file/volume`): трек зацикливается до длины выпуска и
-подмешивается под репликами на общей аудиодорожке. Треки ищутся в корне
-и в `music/`.
+Титры и музыка — панель «Выпуск эпизода» монтажного редактора (`/editor`):
+«вжигать титры» + глобальный размер шрифта (`pipeline.burn_subtitles` /
+`pipeline.subtitles_size`), фоновая музыка (`music.enabled/file/volume`):
+трек зацикливается до длины выпуска и подмешивается под репликами на общей
+аудиодорожке. Треки ищутся в корне и в `music/`.
 
 Проверки каркаса: `python tests/smoke_test.py` (21 проверка, движки не нужны).
+
+## Структура проекта
+
+```text
+reels_generate/
+├── generate_episode.py      движки: сценарий / реплики / видео / озвучка
+├── generate_video.py        (ядро пайплайна, вызывается модулями и фермой)
+├── generate_audio.py
+├── timing_core.py           общая математика длительностей сцен/шотов
+├── ru_stress_offline.py    офлайн-словарь русских ударений
+├── voices_check.py          утилиты фермы (голоса, LoRA-trigger)
+├── check_lora_trigger.py
+├── start.ps1                ночная ферма (PowerShell)
+├── run_webapp.py            веб-пульт + монтажный редактор (FastAPI)
+├── pipeline/               модульный каркас: config, runner, модули, агенты
+├── webapp/                 сервер пульта + API редактора + static/ (UI)
+├── workflows/               workflow-файлы ComfyUI (Wan I2V, Flux)
+├── episodes/               сценарии эпизодов (epNNN.json, правки редактора)
+├── docs/                    документация: гайды и архитектура
+├── tests/                   smoke-тесты каркаса и редактора
+├── voices/                  референсы голосов персонажей
+├── story_bible.json         библия сериала (персонажи, стиль, голоса)
+└── settings.json           состояние пульта (gitignored)
+```
+Выходные артефакты выпуска — `output/epNNN/` (клипы, кадры, аудио, финал,
+обложка), бэкапы правок — `backups/`.
 
 ## Монтажный редактор (новое): правка серий сцена-за-сценой
 
 Веб-редактор на `/editor` — монтажный стол продюсера: импорт готового
 сценария текстом, визуальная разбивка на сцены, правка любой сцены без
-пересборки всего эпизода (подробности — **EDITOR_GUIDE.md**):
+пересборки всего эпизода (подробности — **docs/EDITOR_GUIDE.md**).
+
+Всё про ВЫПУСК эпизода — в одной панели «Выпуск эпизода» сверху главной
+колонки (после редизайна разброс «по пульту/по редактору» убран):
 
 ```text
-Импорт сценария → сцены на монтажном столе → инспектор сцены:
+Панель «Выпуск эпизода»: степпер готовности → (Настроить выпуск и собрать)
+  ├ Сборка: финал-плеер → «Собрать ролик» → «Скачать»
+  ├ Титры и музыка: вжигать + размер, трек + громкость → «Сохранить»
+  └ Обложка: превью-рамка 9:16 + текст/хук/размер → «Сгенерировать превью»
+  * степпер: Сценарий → Звук → Кадры → Видео → Сборка → Озвучка → Обложка
+    (зелёные точки = готово, янтарная = текущий шаг)
+```
+
+Инспектор сцены на монтажном столе:
   * проигрывание звука диалогов сцены (audio/scene_NN.wav — собирает
     звуковой контур после озвучки; в моке — тон-заглушка той же длины)
   * правка диалогов (кто/что/эмоция) — в epNNN.json с бэкапом
@@ -110,7 +152,6 @@ python run_webapp.py --no-mock  # боевой режим (снять залип
   * пересборка финального ролика из готовых клипов сцен (ffmpeg concat)
   * превью-обложка ролика с текстом: кадр сцены + затемнение + заголовок
     и хук (POST /api/editor/episodes/N/preview → output/epNNN/preview.png)
-```
 
 Система сама генерирует ролик целиком («Запустить пайплайн» в пульте),
 а затем редактор позволяет переделать любую сцену по отдельности. Работает
@@ -123,9 +164,9 @@ python run_webapp.py --no-mock  # боевой режим (снять залип
 
 ## Гайды
 
-- `VOICES_GUIDE.md` — настройка голосов: Silero vs Chatterbox, референсы,
+- `docs/VOICES_GUIDE.md` — настройка голосов: Silero vs Chatterbox, референсы,
   ручки живости (exaggeration/cfg/temperature), ударения (словарь + маркеры).
-- `LORA_GUIDE.md` — обучение и подключение LoRA-персонажей: trigger-слова,
+- `docs/LORA_GUIDE.md` — обучение и подключение LoRA-персонажей: trigger-слова,
   сила LoRA, мульти-LoRA сцены (режим inpaint), диагностика «промптных» лиц.
-- `EDITOR_GUIDE.md` — монтажный редактор: сценарий рабочей сессии, форматы
+- `docs/EDITOR_GUIDE.md` — монтажный редактор: сценарий рабочей сессии, форматы
   импорта, посценная перегенерация, контракт шотов, сборка финала.
