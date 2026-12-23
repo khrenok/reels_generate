@@ -12,7 +12,7 @@
   6. план шотов подхвачен: scene_NN_sII.mp4 на шоты;
   7. сборка финала из клипов сцен + voiced-выпуск;
   8. правка диалогов сцены через API (текст реплики меняется в epNNN.json);
- 9. media-раздача артефактов (Range-запрос mp4) и защита от выхода
+  9. media-раздача артефактов (Range-запрос mp4) и защита от выхода
      за корень проекта (../ и соседние каталоги);
 10. кадры-превью сцен в mock — настоящие PNG (ffmpeg), не пустые файлы;
 11. доступности стола (fps, список эпизодов);
@@ -385,7 +385,7 @@ def main() -> int:
         check("GET /api/workflows -> 200, файлы найдены", r.status_code == 200 and
               "workflow_alt.json" in r.json()["files"], r.text[:160])
         check("по умолчанию — наследование paths.*",
-              r.json()["choices"]["video"] == "workflow_api.json")
+              r.json()["choices"]["video"] == "workflows/workflow_api.json")
         r = pc.post("/api/workflows", json={
             "video": "workflow_alt.json", "image": "image_workflow_api.json"})
         check("POST выбор workflow (внутри модулей) -> 200", r.status_code == 200,
