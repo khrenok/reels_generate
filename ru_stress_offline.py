@@ -25,7 +25,16 @@ spacy — только stdlib (sqlite3), файл ru_stress.sqlite рядом с
 """
 
 import sqlite3
+import sys
 from pathlib import Path
+
+# UTF-8-потоки: печать слов с U+0301 не зависит от ANSI-кодировки консоли
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 
 ACCENT = "\u0301"           # combining acute — тот же знак, что даёт russiangram
 VOWELS = set("аеёиоуыэюя")

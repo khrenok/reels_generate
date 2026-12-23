@@ -19,8 +19,16 @@
 from __future__ import annotations
 
 import argparse
+import sys
 
 import uvicorn
+
+# UTF-8-потоки: логи пульта не зависят от ANSI-кодировки консоли фермы
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
 
 
 def main():

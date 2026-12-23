@@ -147,6 +147,12 @@ class BaseModule:
     def _run_cmd(self, ctx: ModuleContext, cmd: list[str], cwd: str | None = None) -> int:
         self.bus.log(self.id, "$ " + " ".join(cmd))
         creationflags = subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0
+        # Движки на Windows пишут в пайп ANSI-кодировкой (cp1251) — русские
+        # логи приходили в пульт как «?????», а print символов вне cp1251
+        # (U+2264 «≤») ронял движок. Задаём дочернему питону UTF-8 честно;
+        # движки дополнительно сами делают reconfigure (errors="replace").
+        env = dict(os.environ)
+        env["PYTHONIOENCODING"] = "utf-8"
         self._proc = subprocess.Popen(
             cmd,
             stdout=subprocess.PIPE,
@@ -156,6 +162,7 @@ class BaseModule:
             encoding="utf-8",
             errors="replace",
             cwd=cwd,
+            env=env,
             creationflags=creationflags,
         )
         assert self._proc.stdout is not None
