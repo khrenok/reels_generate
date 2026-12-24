@@ -1,0 +1,55 @@
+# Фаза 0: docker-обёртка фермы. Движки не переписаны — их вызывает веб-пульт
+# в ОДНОМ сервисе app (разделение api/worker придёт с очередью Фазы 1,
+# вместе с postgres/redis). Сеть к ComfyUI движок видит через COMFY_URL
+# из .env (микро-патч generate_video.py).
+#
+# Демо/мок (машина без GPU):   docker compose up -d
+#   -> пульт/редактор: http://localhost:8020
+# Боевая ферма (GPU):
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile gpu up -d
+#
+# Все переменные — .env.example -> .env (документация: docs/DOCKER.md)
+
+name: reels-generate
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.app
+      target: ${APP_BUILD_TARGET:-full}
+    # репозиторий монтируется целиком: settings.json, episodes/, output/,
+    # backups/, voices/, workflows/ — рабочие данные фермы живут на хосте
+    volumes:
+      - ./:/app
+    environment:
+      COMFY_URL: ${COMFY_URL:-http://comfyui:8188}
+      OLLAMA_HOST: ${OLLAMA_HOST:-http://ollama:11434}
+      RU_STRESS_URL: ${RU_STRESS_URL:-}
+      PYTHONIOENCODING: utf-8
+    ports:
+      - "${APP_PORT:-8020}:8020"
+    restart: unless-stopped
+
+  # поднимаются только профилем gpu; app жив и без них (мок/демо)
+  comfyui:
+    profiles: [gpu]
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.comfyui
+    # модели: bind на существующий каталог хоста (COMFYUI_MODELS_DIR в .env)
+    # или docker-data/comfyui-models внутри клона (чистая машина)
+    volumes:
+      - ${COMFYUI_MODELS_DIR:-./docker-data/comfyui-models}:/comfyui/models
+    ports:
+      - "${COMFYUI_PORT:-8188}:8188"
+    restart: unless-stopped
+
+  ollama:
+    profiles: [gpu]
+    image: ollama/ollama:latest
+    volumes:
+      - ${OLLAMA_MODELS_DIR:-./docker-data/ollama}:/root/.ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    restart: unless-stopped

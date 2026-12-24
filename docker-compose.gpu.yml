@@ -1,0 +1,32 @@
+# Оверлей GPU (Фаза 0): подключать ТОЛЬКО вместе с профилем gpu.
+#   docker compose -f docker-compose.yml -f docker-compose.gpu.yml --profile gpu up -d
+# Требует nvidia-container-toolkit (Linux) или Docker Desktop с GPU-бэкендом
+# WSL2 (Windows). GPU_DEVICE_ID — индекс карты из nvidia-smi (0 = первая).
+
+services:
+  app:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GPU_DEVICE_ID:-0}"]
+              capabilities: [gpu]
+
+  comfyui:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GPU_DEVICE_ID:-0}"]
+              capabilities: [gpu]
+
+  ollama:
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GPU_DEVICE_ID:-0}"]
+              capabilities: [gpu]

@@ -1,0 +1,15 @@
+# docker: не тащим в образ — живые данные фермы и служебное
+.git
+.github
+output
+episodes
+backups
+docker-data
+settings.json
+.env
+ru_stress.sqlite
+omographs.txt
+__pycache__
+*.pyc
+*.pyo
+.pytest_cache
