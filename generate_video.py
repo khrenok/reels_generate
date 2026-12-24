@@ -241,7 +241,7 @@ def _positive_sources(wf: dict) -> list:
 def set_prompt(wf: dict, text: str):
     """Подменяет ПОЗИТИВНЫЙ промпт: идём по проводу от входа 'positive'
     сэмплера к текстовой ноде. Fallback — самый длинный CLIPTextEncode
-    (так бывает во Flux-воркфлоу на SamplerCustomAdvanced); если выбранная
+    (так бывает во Flux-воркфлоу на SamplerCustomAdvanced); если выбраная
     эвристикой нода НЕ подключена к positive — кадр рендерился бы со СТАРЫМ
     текстом из экспорта (тихая порча стиля/сцены), поэтому это ошибка."""
     nid = _sampler_text_node(wf, "positive")
@@ -978,7 +978,7 @@ def report_video_sampler(wf: dict):
                       "(негатив при cfg=1 всё равно не влияет).")
             if isinstance(den, (int, float)) and den < 1.0:
                 print("  ВНИМАНИЕ: denoise<1.0 при I2V оставляет часть пустого латента — "
-                      "изображение будет искажаться; поставьте denoise=1.0.")
+                  "изображение будет искажаться; поставьте denoise=1.0.")
             if isinstance(steps, int) and steps < 25:
                 print("  совет: steps=20-24 — минимум шаблона; руки и лица заметно чище "
                       "на 30-40 (--steps 30), рендер дольше ~1.5 раза.")
