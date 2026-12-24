@@ -86,7 +86,7 @@ for _s in (sys.stdout, sys.stderr):
     except (AttributeError, ValueError):
         pass
 
-COMFY = "http://127.0.0.1:8188"
+COMFY = os.environ.get("COMFY_URL", "http://127.0.0.1:8188")  # docker: адрес сервиса comfyui (микро-патч Фазы 0)
 REQ_TIMEOUT = (10, 600)   # (connect, read) — чтение долгое: ComfyUI отдаёт видео не сразу
 
 # Стиль и паспорта персонажей больше НЕ хардкодятся здесь —
@@ -1378,7 +1378,7 @@ def render_scene(s: dict, n: int, chunks: list[int], motion_prompt: str, negativ
             else:
                 _render_clip(base_wf, mprompt, negative, sh["frames"], start_name,
                              piece_target, ckey, args, n,
-                             f"шот {si + 1}/{len(shots)} [{sh['kind']}]",
+                             f"шот {si + 1}/{len(shots)} [{sh['kind']}])",
                              s, check_prompt=not checked)
                 checked = True
             piece_paths.append(piece_target)
