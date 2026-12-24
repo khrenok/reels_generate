@@ -1,0 +1,17 @@
+name: ci
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+  workflow_dispatch:
+jobs:
+  ci:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Фаза 0 — смок-тесты + одноразовый ребилд (scripts/phase0_ci.sh)
+        run: bash scripts/phase0_ci.sh
