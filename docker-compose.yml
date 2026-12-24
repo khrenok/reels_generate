@@ -1,0 +1,166 @@
+# =============================================================================
+# docker-compose.yml — фаза 0 контейнерной оркестрации (ветка feature/orchestrator)
+#
+# ЦЕЛЬ ФАЗЫ 0: поднять инфраструктуру (ComfyUI, Ollama, Redis, Postgres) в
+# контейнерах, СОХРАНИВ порты 8188/11434 на хосте. Существующий пайплайн
+# (start.ps1, python generate_*.py, веб-пульт) продолжает работать без
+# единой правки кода: движки на хосте обращаются на 127.0.0.1, как раньше.
+#
+# ПРОФИЛИ (поднимается только запрошенное):
+#   (без профиля)      redis, postgres, ollama, comfyui  — инфраструктура
+#   --profile app      api                               — веб-пульт в контейнере
+#   --profile worker   worker                            — скелет (фаза 1: legacy-движки)
+#   --profile extras   tts, train                        — скелеты (фазы 3-4)
+#
+# Первый запуск:  python scripts/init_volumes.py   (тома + .env + проверки GPU)
+# Подробности:    docs/DOCKER.md
+# =============================================================================
+
+name: reels-generate
+
+services:
+
+  # --- Инфраструктура (профиль по умолчанию) ----------------------------------
+
+  redis:
+    image: redis:7-alpine
+    container_name: reels-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: reels-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-reels}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-reels}
+      POSTGRES_DB: ${POSTGRES_DB:-reels}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-reels} -d ${POSTGRES_DB:-reels}"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: reels-ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"    # тот же порт, что видят движки на хосте
+    volumes:
+      - ${OLLAMA_MODELS_DIR:-./volumes/ollama}:/root/.ollama
+    # GPU (нужен nvidia-container-toolkit) — раскомментируйте для инференса на карте:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    restart: unless-stopped
+
+  comfyui:
+    image: ${COMFYUI_IMAGE:-ghcr.io/comfy-org/comfyui:latest}
+    container_name: reels-comfyui
+    ports:
+      - "${COMFYUI_PORT:-8188}:8188"     # тот же порт, что захардкожен в generate_video.py
+    volumes:
+      - ${COMFYUI_MODELS_DIR:-./volumes/comfyui/models}:/root/ComfyUI/models
+      - ./volumes/comfyui/output:/root/ComfyUI/output
+      - ./volumes/comfyui/user:/root/ComfyUI/user
+    # GPU (нужен nvidia-container-toolkit) — раскомментируйте:
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+    restart: unless-stopped
+
+  # --- Приложения (за профилями) ----------------------------------------------
+
+  api:
+    # Веб-пульт (run_webapp.py) в контейнере. Код монтируется с хоста (.:/app),
+    # образ несёт только зависимости пульта; settings.json — общий с хостом.
+    # Фаза 0: пульт стартует в демо-режиме (--mock): боевые модули зовут
+    # движки сабпроцессами, а COMFY-адрес в generate_video.py захардкожен на
+    # 127.0.0.1:8188 — env-override появится в фазе 1 (legacy-адаптер).
+    build:
+      context: ./docker
+      dockerfile: api.Dockerfile
+    container_name: reels-api
+    profiles: ["app"]
+    ports:
+      - "${API_PORT:-8020}:8020"
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: ["python", "run_webapp.py", "--host", "0.0.0.0", "--port", "8020", "--mock"]
+    depends_on:
+      redis:
+        condition: service_started
+      postgres:
+        condition: service_started
+    restart: unless-stopped
+
+  worker:
+    # Скелет worker-уровня. Фаза 1: сюда приходит образ с зависимостями движков
+    # (torch, ffmpeg, requests, pillow) и legacy-адаптер оркестратора;
+    # репликация по числу видеокарт — явные сервисы worker-gpu-0/1/... (GPU_COUNT
+    # в .env, см. docs/DOCKER.md).
+    image: python:3.11-slim
+    container_name: reels-worker
+    profiles: ["worker"]
+    volumes:
+      - .:/app
+    working_dir: /app
+    command:
+      - python
+      - -c
+      - "print('worker: скелет фазы 0 (profile worker) — активация legacy-движков в фазе 1')"
+
+  tts:
+    # TTS-контур (Silero + Chatterbox). Фаза 0 — образ собирается по запросу
+    # (--profile extras build), сервис-скелет; активация как TTSProvider — фаза 3
+    # (там же альтернативный провайдер GPT-SoVITS).
+    build:
+      context: ./docker
+      dockerfile: tts.Dockerfile
+    container_name: reels-tts
+    profiles: ["extras"]
+    volumes:
+      - .:/app
+    working_dir: /app
+    command:
+      - python
+      - -c
+      - "print('tts: скелет фазы 0 (profile extras) — активация в фазе 3')"
+
+  train:
+    # Контур LoRA-обучения (kohya sd-scripts + LTX-2). Фаза 4: Dockerfile с
+    # зависимостями обучения и датасетами LoRA-фабрики; здесь — скелет с
+    # примонтированным репо.
+    image: python:3.11-slim
+    container_name: reels-train
+    profiles: ["extras"]
+    volumes:
+      - .:/app
+    working_dir: /app
+    command:
+      - python
+      - -c
+      - "print('train: скелет фазы 0 (profile extras) — kohya+LTX-2 в фазе 4')"
+
+volumes:
+  redis_data:
+  pg_data:
