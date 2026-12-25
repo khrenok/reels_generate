@@ -1,0 +1,136 @@
+{
+  "head": "38679a46088bbb7012fb01b8cedb0a7e98878b4f",
+  "base": "19081565dae46116f47ee3ef1690aa4e717bc4b1",
+  "head_tree": "52ad8cd2ade0c213275dee6239ac0b9b67ff7218",
+  "bundle_bytes": 84880,
+  "bundle_sha256": "6ebc6ff163ce1e712a8804a3683f404b12720deb5e9a5b145ed21c13fd9576c3",
+  "bundle_chunks": 17,
+  "commits": [
+    {
+      "sha": "da2378de2693548900524dcddcd73460bec80c1b",
+      "message": "фаза 1 (порт из feature/factory-phase0): env-override COMFY_URL в generate_video.py (без env поведение прежнее), docker-compose.gpu.yml — GPU-оверлей (comfyui/ollama/worker), чистый CI (.github/workflows/ci.yml: py_compile + yaml-валидация + смок-тесты; b64-мусор и ребилд-контур из factory-phase0 НЕ переносились)"
+    },
+    {
+      "sha": "9371ef847ec59d98b31360f91a0b4efeebde8f22",
+      "message": "фаза 1: orchestrator-core — Redis-очередь задач + worker + мост в пульт\n\n- orchestrator/queue.py: очередь на Redis (BLMOVE в processing-список worker-а,\n  hash задач, stream событий reels:events в формате Event шины пайплайна)\n- orchestrator/idempotency.py: sha256-ключ постановки (kind,episode,module,args);\n  дубликат в очереди/исполняется -> отказ; после release повторная постановка\n- orchestrator/worker.py: исполняет задачи через pipeline.PipelineRunner —\n  движки запускаются так же, как на хосте (kind=episode_pipeline и kind=module);\n  отмена running-задачи по флагу reels:cancel:<run_id> (runner.stop)\n- orchestrator/bridge.py + webapp/jobs.py: REST /api/jobs{,/active,/queue-depth,\n  /pipeline,/module,/{id},/{id}/cancel} + фоновый поллинг stream -> шина -> WS;\n  без REDIS_URL/живого redis маршруты не регистрируются — пульт работает как раньше\n- docker/worker.Dockerfile (ffmpeg+requests+pillow+ollama+redis, COMFY_URL/\n  OLLAMA_HOST на контейнерные адреса) + compose: worker build + REDIS_URL env,\n  depends redis healthy; .env.example: REDIS_URL/WORKER_ID/TZ/GPU_DEVICE_ID\n- tests/orchestrator_test.py: 10 тестов (fakeredis) — очередь, идемпотентность,\n  отмена (queued/running/во время прогона), worker мок (module/pipeline),\n  мост, маршруты пульта с redis и без; CI прогоняет их + deps\n- существующий путь не затронут: smoke 25/25, editor smoke 80/80"
+    },
+    {
+      "sha": "ea00582ec06734e36fc7b9985929c41567a20113",
+      "message": "фаза 2: слой движков — контракты, реестр моделей, workflow-параметры, legacy-адаптер\n\n- models.yaml + orchestrator/models.py (M2): capability-карты рендера\n  (fps/frames 4n+1/разрешение/vram/workflow); check_request отсекает\n  невалидные запросы при постановке; CLI-валидация в CI\n- orchestrator/contracts.py (M1+§5): ShotSpec — целевой план шотов\n  (id/size/angle/movement/seconds/characters_in_frame/action_beat/prompt),\n  to_legacy_plan сводит к формату движка через timing_core.normalize_\n  custom_shots (сумма кадров = чанкам сцены — синхрон с аудио); поля\n  проходят в легаси-файл (обратная совместимость без переписывания)\n- orchestrator/workflow_params.py (M6): probe/parametrize штатных\n  ComfyUI-шаблонов (Wan22ImageToVideoLatent/KSampler/LoraLoader...),\n  оригиналы не трогаются; CLI-диагностика шаблонов\n- orchestrator/legacy_engine.py (M1): argv-паритет с VideoModule\n  (тест сравнивает списки буквально — одинаковые stable_hash-ключи,\n  общий кэш с хостовыми прогонами); кэш-функции импортируются из\n  generate_video.py, а не копируются; run_engine = сабпроцесс как\n  у модуля; cache_inventory — инвентарь готовых артефактов\n- kind=render: worker._run_render (мок — через модуль video, бой —\n  через legacy_engine) + POST /api/jobs/render (проверка против\n  models.yaml при постановке: 400 со списком нарушений)\n- tests/phase2_test.py: 8 тестов (реестр/контракт шотов/argv-паритет/\n  кэш-паритет/workflow/render-задача/API/инвентарь); CI: +models +фаза 2\n- красная линия: smoke 25/25, editor 80/80, оркестратор (фаза 1) 10/10,\n  движки не тронуты"
+    },
+    {
+      "sha": "38679a46088bbb7012fb01b8cedb0a7e98878b4f",
+      "message": "фаза 2.5: провайдеры рендера + история задач в postgres — orchestrator/providers.py (legacy/module|mock, выбор: RenderRequest.provider > env RENDER_PROVIDER > режим; worker._run_render делегирует, argv-паритет сохранён тестом), orchestrator/store.py (StatusStore: PgStatusStore psycopg3 ленивый, SQL-конструкторы чистые; MemoryStatusStore для тестов; resolve_store из DATABASE_URL, без env — очередь фазы 1 как была), JobQueue._record на переходах (best-effort), GET /api/jobs/history + provider в теле /api/jobs/render, compose DATABASE_URL + postgres healthy для api/worker, psycopg в Dockerfile'ы (api: + ещё не хватавший redis-пакет), .env.example/CI/доки; красная линия: смоки 25+80, фазы 1-2 и 2.5 — все зелёные, движки не тронуты"
+    }
+  ],
+  "files": {
+    ".env.example": {
+      "sha": "4d3ab2fc45e58d884e71e82eda1bc3d245ca79c8",
+      "size": 4014
+    },
+    ".github/workflows/ci.yml": {
+      "sha": "217dc5a07c4b91b5e92fd278eaba5ac0818b39f9",
+      "size": 2215
+    },
+    "docker-compose.gpu.yml": {
+      "sha": "46acb16f917c571f1ec6f5951678fcccb1fdf649",
+      "size": 1738
+    },
+    "docker-compose.yml": {
+      "sha": "49026a441215575c2a20b8706f8f3635103d9b0d",
+      "size": 7390
+    },
+    "docker/api.Dockerfile": {
+      "sha": "b05e7180b9d203e6738d0a2c9056e9e4db0f6ef6",
+      "size": 1722
+    },
+    "docker/worker.Dockerfile": {
+      "sha": "eceab03b8cba8f036cccaf10983a056509552db5",
+      "size": 2720
+    },
+    "docs/ARCHITECTURE.md": {
+      "sha": "b50ddf3b98fec5ab60e7639f29580b1eb6bfee72",
+      "size": 26724
+    },
+    "docs/DOCKER.md": {
+      "sha": "f333b407b8ad286fd93319263368649114a6a7df",
+      "size": 13856
+    },
+    "generate_video.py": {
+      "sha": "e29f51a512c6b42b8d64806994c4f3cc305c6b47",
+      "size": 96887
+    },
+    "models.yaml": {
+      "sha": "aa44e4ade7ec6f0a944cbb40b6eb0b304f9053f6",
+      "size": 2994
+    },
+    "orchestrator/__init__.py": {
+      "sha": "965d21b18a112490c32d98cb7ed92393a702ce9f",
+      "size": 2318
+    },
+    "orchestrator/bridge.py": {
+      "sha": "115cf81b4716411aa4b5f81fb12c11490c574cba",
+      "size": 7986
+    },
+    "orchestrator/contracts.py": {
+      "sha": "149119c09706292e29d6fd7a5e458ec7bbb2f9a7",
+      "size": 11529
+    },
+    "orchestrator/idempotency.py": {
+      "sha": "ad1fcca634b56df1112fad7bf9654d781549156b",
+      "size": 3416
+    },
+    "orchestrator/legacy_engine.py": {
+      "sha": "e9894983b0bd97a6802cd9f6d8e1a362ec49137c",
+      "size": 10969
+    },
+    "orchestrator/models.py": {
+      "sha": "05ae3fc44ff9fd8b5078519c07c59da15fb4d1fb",
+      "size": 10643
+    },
+    "orchestrator/providers.py": {
+      "sha": "f37c29b2850186f97060a25dc98292ed069d8ccf",
+      "size": 8344
+    },
+    "orchestrator/queue.py": {
+      "sha": "49915aa9501151c85602812a449e3335a5814f04",
+      "size": 12416
+    },
+    "orchestrator/store.py": {
+      "sha": "116de1082c72c60fb4162b7b1b85158a4d971908",
+      "size": 11933
+    },
+    "orchestrator/worker.py": {
+      "sha": "bf8bd900780418ba78fdc327258dcf3ddc71f2a4",
+      "size": 14932
+    },
+    "orchestrator/workflow_params.py": {
+      "sha": "d8c092fc320e0760ff60cb3206450454e0d78834",
+      "size": 9697
+    },
+    "scripts/init_volumes.py": {
+      "sha": "f05af65eb517c8c2891509264eb76cc94f55fc89",
+      "size": 9498
+    },
+    "tests/orchestrator_test.py": {
+      "sha": "38fffdea27c5718901d061befb24d14f1426f754",
+      "size": 12530
+    },
+    "tests/phase25_test.py": {
+      "sha": "5d269dd51c86e9728a94b15af84b086da3ce73ff",
+      "size": 21256
+    },
+    "tests/phase2_test.py": {
+      "sha": "30641c66445af77fa146f834ec5c3b0e8019a9a7",
+      "size": 20485
+    },
+    "webapp/jobs.py": {
+      "sha": "364e3fb2d33c0edbad8aaa81714542750d6d06e6",
+      "size": 10279
+    },
+    "webapp/server.py": {
+      "sha": "d6ca8ed644b3081840337a38d51170446438cf82",
+      "size": 29386
+    }
+  }
+}
