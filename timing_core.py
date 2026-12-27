@@ -116,6 +116,94 @@ def plan_scene_shots(dialogue_seconds: float, fps: int = FPS_DEFAULT) -> list[in
     return chunks                           # страховка: прежний план чанков
 
 
+def normalize_shot_frames(frames: int) -> int:
+    """Ближайшая валидная длина шота: вид 4n+1, внутри [49, 241]."""
+    f = max(MIN_SHOT_FRAMES, min(int(frames), MAX_CHUNK_FRAMES))
+    return 4 * round((f - 1) / 4) + 1
+
+
+def normalize_custom_shots(frames_list: list[int], dialogue_seconds: float,
+                           fps: int = FPS_DEFAULT) -> tuple[list[int] | None, str]:
+    """План шотов из монтажного редактора -> валидный план той же сцены.
+
+    Контракт НЕ меняется: сумма кадров шотов обязана равняться сумме кадров
+    plan_scene_chunks(dialogue_seconds) — иначе аудио-таймлайн разъедется со
+    видео. Арифметика 4n+1: сумма m шотов даёт остаток m (mod 4), поэтому
+    число шотов подгоняется под (сумма_чанков mod 4) добавлением/удалением
+    одного-двух шотов, затем кадры перераспределяются с сохранением пропорций
+    пользователя. Если свести невозможно (сцена короче m * 49 кадров) —
+    (None, причина).
+    """
+    if not frames_list:
+        return None, "пустой план шотов"
+    try:
+        chunks_total = sum(plan_scene_chunks(dialogue_seconds, fps))
+    except (TypeError, ValueError):
+        return None, "не удалось посчитать длину сцены"
+    max_m = chunks_total // MIN_SHOT_FRAMES
+    min_m = max(1, -(-chunks_total // MAX_CHUNK_FRAMES))    # ceil
+    if max_m < 1:
+        return None, f"сцена слишком короткая для шотов ({chunks_total} кадров)"
+    m = len(frames_list)
+    if m > max_m:
+        m = max_m     # слишком много шотов — прижимаем к максимуму, затем разделим
+    # число шотов должно давать тот же остаток mod 4, что и сумма кадров
+    # число шотов должно давать тот же остаток mod 4, что и сумма кадров
+    note = ""
+    if (chunks_total - m) % 4 != 0:
+        want = m
+        for cand in range(min_m, max_m + 1):
+            if (chunks_total - cand) % 4 == 0 and abs(cand - want) <= 3:
+                m = cand
+                note = (f"число шотов {want} -> {m}: сумма {chunks_total} кадров "
+                        f"требует кратности (арифметика 4n+1)")
+                break
+        if not note:
+            return None, (f"число шотов {m} не согласуется с суммой {chunks_total} "
+                          f"кадрами (арифметика 4n+1); диапазон {min_m}-{max_m}")
+    # базовые длины — пропорции пользователя, затем равномерная добивка к сумме
+    base = [max(1, int(f)) for f in frames_list]
+    if len(base) < m:                   # шотов стало больше — дублируем длинные
+        for _ in range(m - len(base)):
+            base.append(max(base))
+    if len(base) > m:                   # шотов меньше — сливаем лишние в длинные
+        keep = sorted(base, reverse=True)[:m]
+        keep[0] += sum(sorted(base, reverse=True)[m:])
+        base = keep
+    total_base = sum(base) or 1
+    # распределяем (chunks_total - m)/4 четвёрок кадров пропорционально базе
+    quads = (chunks_total - m) // 4
+    shots, acc = [], 0.0
+    for b in base:
+        acc += quads * b / total_base
+        take = int(acc)
+        shots.append(take)
+        acc -= take
+    shots[-1] = quads - sum(shots[:-1])      # хвост округлений — последнему
+    out = [4 * n + 1 for n in shots]
+    # дотяжка: сначала клампим каждый шот в [49, 241], затем сводим сумму
+    for i in range(m):
+        out[i] = max(MIN_SHOT_FRAMES, min(out[i], MAX_CHUNK_FRAMES))
+    guard = 0
+    while sum(out) != chunks_total:
+        diff = chunks_total - sum(out)
+        step = 4 if diff > 0 else -4
+        idxs = sorted(range(m), key=lambda k: -out[k]) if diff > 0 else \
+            sorted(range(m), key=lambda k: out[k])
+        for i in idxs:
+            nxt = out[i] + step
+            if MIN_SHOT_FRAMES <= nxt <= MAX_CHUNK_FRAMES:
+                out[i] = nxt
+                break
+        else:
+            return None, f"сумму {sum(out)} не свести к {chunks_total} кадрам"
+        guard += 1
+        if guard > 100000:
+            return None, "выравнивание суммы не сошлось"
+    msg = note or f"сумма {sum(out)} кадров = чанкам сцены ({chunks_total})"
+    return out, msg
+
+
 def scene_video_seconds(dialogue_seconds: float, fps: int = FPS_DEFAULT) -> float:
     """Длительность сцены в видео (сек) = сумма чанков / fps. Ровно то, что отрендерит
     generate_video.py при тех же dialogue_seconds и fps."""

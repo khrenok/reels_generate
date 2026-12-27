@@ -39,6 +39,14 @@ import ollama
 from pydantic import BaseModel, Field, field_validator
 
 BASE_DIR = Path(__file__).parent
+# Windows-ферма: пайп/консоль кодируется ANSI-кодировкой (cp1251) — печать
+# редких символов роняла скрипт. Переводим потоки в UTF-8 (replace — не ронять).
+for _s in (sys.stdout, sys.stderr):
+    try:
+        _s.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 TEMPLATE_PATH = BASE_DIR / "story_bible_template.json"   # ШАБЛОН — редактируете вы, скрипт не трогает
 BIBLE_PATH = BASE_DIR / "story_bible.json"               # РАБОЧАЯ память сериала — её меняет скрипт
 EPISODES_DIR = BASE_DIR / "episodes"
