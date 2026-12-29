@@ -25,8 +25,8 @@
 param(
     [int]$NewEpisodes = 0,        # сколько новых сценариев сгенерировать перед рендером
     [string]$Model = "t-tech/T-pro-it-2.1:q4_K_M",   # ЕДИНАЯ модель с generate_episode.py
-    [string]$AI    = "D:\Project X\AI4",             # папка сценариев
-    [string]$VIDEO = "D:\Project X\AI4",             # папка видео
+    [string]$AI    = "D:\Project X\AI6\reels_generate",             # папка сценариев
+    [string]$VIDEO = "D:\Project X\AI6\reels_generate",             # папка видео
     [int]$MaxEpisodeSeconds = 190,                   # жёсткий потолок серии (3 мин + запас на стыки)
     [switch]$Force,                                  # игнорировать кэш кадров/клипов/озвучки
     [switch]$AllowLongEpisodes,                      # не пропускать серии, выбившиеся из лимита
